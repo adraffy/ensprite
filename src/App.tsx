@@ -1,0 +1,251 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { Address } from 'viem';
+import { Editor } from '@/components/Editor';
+import { Importer, type Make } from '@/components/Importer';
+import { LogView } from '@/components/LogView';
+import { Mint } from '@/components/Mint';
+import { Prices } from '@/components/Prices';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { FindToken, OwnedTokens } from '@/components/Tokens';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { WalletBox } from '@/components/WalletBox';
+import { type Bitmap, CLEAR, fromSprite, scale, toRGBA, toSprite } from '@/lib/bitmap';
+import { MAX_COLORS, MAX_SIZE } from '@/lib/codec';
+import { loadImage, type Source } from '@/lib/image';
+import { CHAINS, contractOn, explorerURL, publicClient, resolveRecipient, type Token, writeSprite } from '@/lib/nft';
+import { quantize } from '@/lib/quantize';
+import { errorMessage, switchChain } from '@/lib/tx';
+import { useEditor } from '@/lib/useEditor';
+import { useFees } from '@/lib/useFees';
+import { useLog } from '@/lib/useLog';
+import { useOwned } from '@/lib/useOwned';
+import { useSaved } from '@/lib/useSaved';
+import { useWalletConnection } from '@/lib/useWalletConnection';
+
+/** the drawing at another size, in fewer colors */
+function reduce(bitmap: Bitmap): Make {
+	return (size, colors) => {
+		const scaled = size === bitmap.size ? bitmap : scale(bitmap, size);
+		const exact = toSprite(scaled);
+		if (exact && exact.palette.filter(Boolean).length <= colors) return exact;
+		return quantize(toRGBA(scaled), size, { colors, dither: 'none', strength: 0, alphaCutoff: 128 });
+	};
+}
+
+export function App() {
+	const [saved, save] = useSaved();
+	const chain = CHAINS.find((c) => c.id === saved.chainId) ?? CHAINS[0];
+	const contract = contractOn(chain.id);
+	const client = useMemo(() => publicClient(chain), [chain]);
+	const explorer = explorerURL(chain.id);
+
+	const log = useLog();
+	const { add } = log;
+	const fail = useCallback((err: unknown) => add({ kind: 'error', text: errorMessage(err) }), [add]);
+	const wallet = useWalletConnection(saved, save, fail);
+	const { account } = wallet;
+	const owned = useOwned(client, contract, account);
+	const fees = useFees(chain);
+	const [busy, setBusy] = useState(false);
+
+	const editor = useEditor();
+	const { bitmap, set } = editor;
+	/** which sprite the editor's was opened from; saved over only if it's yours */
+	const [opened, setOpened] = useState<{ key: string; id: bigint }>();
+	const key = `${chain.id} ${account}`;
+	const target = opened?.key === key && owned.tokens?.some((t) => t.id === opened.id) ? opened.id : undefined;
+
+	// ---- importing an image
+	const [source, setSource] = useState<Source>();
+	const [importSize, setImportSize] = useState(32);
+	const [importColors, setImportColors] = useState(16);
+	const [importMake, setImportMake] = useState<{ make: Make }>();
+	const onMake = useCallback((make: Make) => setImportMake({ make }), []);
+
+	const importFile = useCallback(
+		async (file: File) => {
+			try {
+				const source = await loadImage(file, file.name || 'the image');
+				// already pixel art: as it is
+				const exact = source.width === source.height && source.width <= MAX_SIZE;
+				setImportSize(exact ? source.width : 32);
+				setImportColors(exact ? MAX_COLORS : 16);
+				setImportMake(undefined);
+				setSource(source);
+				// a new image: a new sprite, unless you pick one to save over
+				setOpened(undefined);
+			} catch (err) {
+				fail(err);
+			}
+		},
+		[fail],
+	);
+	useEffect(() => {
+		const image = (data: DataTransfer | null) => [...(data?.files ?? [])].find((f) => f.type.startsWith('image/'));
+		const onPaste = (e: ClipboardEvent) => {
+			const file = image(e.clipboardData);
+			if (!file) return;
+			e.preventDefault();
+			void importFile(file);
+		};
+		const onDragOver = (e: DragEvent) => e.preventDefault();
+		const onDrop = (e: DragEvent) => {
+			e.preventDefault();
+			const file = image(e.dataTransfer);
+			if (file) void importFile(file);
+		};
+		window.addEventListener('paste', onPaste);
+		window.addEventListener('dragover', onDragOver);
+		window.addEventListener('drop', onDrop);
+		return () => {
+			window.removeEventListener('paste', onPaste);
+			window.removeEventListener('dragover', onDragOver);
+			window.removeEventListener('drop', onDrop);
+		};
+	}, [importFile]);
+
+	// ---- what would be minted
+	const editorMake = useMemo(() => reduce(bitmap), [bitmap]);
+	const make = source ? (importMake?.make ?? editorMake) : editorMake;
+	const drawn = useMemo(() => toSprite(bitmap), [bitmap]);
+	const importing = useMemo(() => (source && importMake ? importMake.make(importSize, importColors) : undefined), [source, importMake, importSize, importColors]);
+	const sprite = source ? importing : drawn;
+	const empty = !source && bitmap.pixels.every((c) => c === CLEAR);
+	const action = target !== undefined ? 'update' : owned.tokens?.length ? 'mint' : 'first';
+
+	const open = (token: Token) => {
+		setSource(undefined);
+		set(fromSprite(token.sprite));
+		setOpened({ key, id: token.id });
+	};
+
+	const write = async (to: string) => {
+		const provider = wallet.wallet?.provider;
+		if (!provider || !account || !contract || !sprite || busy) return;
+		setBusy(true);
+		log.reset();
+		try {
+			let recipient: Address = account;
+			if (target === undefined && to) {
+				recipient = await resolveRecipient(to);
+				if (recipient !== to) add({ kind: 'info', text: `${to} is`, address: recipient });
+			}
+			if (Number(await provider.request({ method: 'eth_chainId' })) !== chain.id) await switchChain(provider, chain, add);
+			add({ kind: 'info', text: `${target === undefined ? 'mint()' : 'update()'}: confirm in the wallet…` });
+			const id = await writeSprite({ client, address: contract, provider, account }, sprite, target === undefined ? { to: recipient } : { id: target }, (tx) =>
+				add({ kind: 'info', text: 'Sent, waiting for it to be included…', tx }),
+			);
+			add({ kind: 'ok', text: target === undefined ? `Minted ENSprite #${id}${recipient === account ? '' : ' to'}` : `Saved ENSprite #${id}`, address: recipient === account ? undefined : recipient });
+			if (source) {
+				set(fromSprite(sprite));
+				setSource(undefined);
+			}
+			setOpened({ key, id });
+			owned.refresh();
+		} catch (err) {
+			fail(err);
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	return (
+		<div className="mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-4 p-4 pb-2 sm:p-8 sm:pb-3">
+			<header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+				<h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight sm:text-4xl">
+					<img src="./favicon.svg" alt="" className="size-9 sm:size-10" />
+					<span>
+						<span className="text-ens-blue">ENS</span>prite
+					</span>
+				</h1>
+				<div className="ml-auto flex flex-wrap items-center gap-2">
+					<ThemeToggle />
+					<Select value={String(chain.id)} onValueChange={(v) => save({ chainId: Number(v) })} disabled={busy}>
+						<SelectTrigger size="sm" className="min-w-36 bg-background" aria-label="Network">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{CHAINS.map((c) => (
+								<SelectItem key={c.id} value={String(c.id)}>
+									{c.name}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				</div>
+			</header>
+
+			<WalletBox w={wallet} chainId={chain.id} busy={busy} purpose="mint a sprite" />
+
+			<div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
+				<div className="grid min-w-0 gap-4">
+					{source ? (
+						<Importer
+							key={source.name + source.width + source.height + source.rgba.length}
+							source={source}
+							current={bitmap}
+							size={importSize}
+							colors={importColors}
+							onSize={setImportSize}
+							onColors={setImportColors}
+							onMake={onMake}
+							onDone={(b) => {
+								set(b);
+								setSource(undefined);
+							}}
+							onCancel={() => setSource(undefined)}
+						/>
+					) : (
+						<Editor editor={editor} onImport={(f) => void importFile(f)} />
+					)}
+					<LogView entries={log.entries} explorer={explorer} />
+				</div>
+				<div className="grid min-w-0 gap-4">
+					<Mint
+						sprite={sprite}
+						action={action}
+						fees={fees}
+						chainId={chain.id}
+						contract={contract}
+						account={account}
+						ownedIds={owned.tokens?.map((t) => t.id) ?? []}
+						target={target}
+						busy={busy}
+						blocked={!contract ? `ENSprite isn't deployed on ${chain.name} yet.` : empty ? 'Draw something first.' : undefined}
+						onTarget={(id) => setOpened(id === undefined ? undefined : { key, id })}
+						onWrite={(to) => void write(to)}
+					/>
+					<Prices
+						make={make}
+						size={source ? importSize : bitmap.size}
+						colors={source ? importColors : (drawn?.palette.filter(Boolean).length ?? MAX_COLORS)}
+						action={action}
+						fees={fees}
+						onPick={(size, colors) => {
+							if (source) {
+								setImportSize(size);
+								setImportColors(colors);
+							} else set(fromSprite(editorMake(size, colors)));
+						}}
+					/>
+					{contract && <OwnedTokens owned={owned} account={account} selected={target} onOpen={open} />}
+					{contract && <FindToken key={chain.id} client={client} contract={contract} account={account} onOpen={open} />}
+				</div>
+			</div>
+
+			<footer className="mt-auto flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+				<span>
+					Created by{' '}
+					<a href="https://x.com/adraffy" className="underline-offset-4 hover:underline dark:text-white">
+						raffy.eth
+					</a>
+				</span>
+				{contract && (
+					<a href={`${explorer}/address/${contract}`} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline dark:text-white">
+						Contract
+					</a>
+				)}
+			</footer>
+		</div>
+	);
+}

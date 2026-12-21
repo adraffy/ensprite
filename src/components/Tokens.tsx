@@ -1,0 +1,117 @@
+// Minted sprites: the connected account's, and anyone's by id. Pick one to edit it.
+
+import { type ReactNode, useState } from 'react';
+import type { Address as AddressT } from 'viem';
+import { ImagesIcon, SearchIcon } from 'lucide-react';
+import { Address } from '@/components/Address';
+import { CopyButton } from '@/components/CopyButton';
+import { CHECKER, SpriteImage } from '@/components/Pixels';
+import { Panel } from '@/components/Row';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
+import { avatarString, type Client, readToken, type Token } from '@/lib/nft';
+import { errorMessage } from '@/lib/tx';
+import type { Owned } from '@/lib/useOwned';
+import { cn } from '@/lib/utils';
+
+const Note = ({ children }: { children: ReactNode }) => <p className="w-full text-center text-sm text-muted-foreground">{children}</p>;
+
+export function OwnedTokens({ owned, account, selected, onOpen }: { owned: Owned; account?: AddressT; selected?: bigint; onOpen: (token: Token) => void }) {
+	const { tokens, error } = owned;
+	return (
+		<Panel title={tokens?.length ? `Your sprites (${tokens.length})` : 'Your sprites'} icon={<ImagesIcon />} tone="record">
+			<div className="flex max-h-96 flex-wrap justify-center gap-2 overflow-y-auto px-3 pt-2 pb-3" data-testid="owned">
+				{!account ? (
+					<Note>Connect a wallet to see its sprites.</Note>
+				) : error ? (
+					<p className="text-sm text-red-700 dark:text-red-400">{error}</p>
+				) : !tokens ? (
+					<Spinner />
+				) : !tokens.length ? (
+					<Note>None yet: draw one and mint it.</Note>
+				) : (
+					tokens.map((token) => (
+						<button
+							key={String(token.id)}
+							type="button"
+							title={`Edit ENSprite #${token.id}`}
+							onClick={() => onOpen(token)}
+							className={cn('grid gap-1 rounded-lg border bg-background p-1.5 text-center text-xs outline-none hover:border-ens-blue focus-visible:ring-3 focus-visible:ring-ring/50', token.id === selected && 'border-ens-blue ring-1 ring-ens-blue')}
+						>
+							<span className={cn('block overflow-hidden rounded', CHECKER)}>
+								<SpriteImage sprite={token.sprite} className="size-20" />
+							</span>
+							#{String(token.id)}
+						</button>
+					))
+				)}
+			</div>
+		</Panel>
+	);
+}
+
+export function FindToken({ client, contract, account, onOpen }: { client: Client; contract: AddressT; account?: AddressT; onOpen: (token: Token) => void }) {
+	const [text, setText] = useState('');
+	const [found, setFound] = useState<Token>();
+	const [error, setError] = useState<string>();
+	const [busy, setBusy] = useState(false);
+	const id = /^\d+$/.test(text) ? BigInt(text) : undefined;
+
+	const find = async () => {
+		if (id === undefined || busy) return;
+		setBusy(true);
+		setError(undefined);
+		try {
+			setFound(await readToken(client, contract, id));
+		} catch (err) {
+			setFound(undefined);
+			const message = errorMessage(err);
+			setError(/TokenDoesNotExist/.test(message) || /TokenDoesNotExist/.test(String(err)) ? `ENSprite #${id} doesn't exist` : message);
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	return (
+		<Panel title="Find a sprite" icon={<SearchIcon />} tone="primary">
+			<div className="grid gap-3 px-3 pt-2 pb-3">
+				<form
+					className="flex gap-2"
+					onSubmit={(e) => {
+						e.preventDefault();
+						void find();
+					}}
+				>
+					<Input inputMode="numeric" placeholder="Id, eg. 1" aria-label="Sprite id" value={text} onChange={(e) => setText(e.target.value.trim().replace(/^#/, ''))} className="bg-background" />
+					<Button type="submit" variant="outline" className="bg-background" disabled={id === undefined || busy}>
+						{busy ? <Spinner /> : <SearchIcon />} Find
+					</Button>
+				</form>
+				{error && <p className="text-center text-sm text-red-700 dark:text-red-400">{error}</p>}
+				{found && (
+					<div className="flex items-center gap-3" data-testid="found">
+						<span className={cn('block shrink-0 overflow-hidden rounded border', CHECKER)}>
+							<SpriteImage sprite={found.sprite} className="size-24" alt={`ENSprite #${found.id}`} />
+						</span>
+						<div className="grid min-w-0 gap-1 text-sm">
+							<span className="font-semibold">ENSprite #{String(found.id)}</span>
+							<span className="text-muted-foreground">
+								{found.sprite.size}×{found.sprite.size}, owned by {found.owner === account ? 'you' : ''}
+							</span>
+							{found.owner !== account && <Address address={found.owner} chainId={client.chain.id} className="text-xs" />}
+							<div className="flex flex-wrap gap-1.5 pt-1">
+								<Button variant="outline" size="xs" className="bg-background" onClick={() => onOpen(found)}>
+									{found.owner === account ? 'Edit' : 'Edit a copy'}
+								</Button>
+								<CopyButton value={avatarString(client.chain.id, contract, found.id)} label="avatar string">
+									Avatar
+								</CopyButton>
+							</div>
+						</div>
+					</div>
+				)}
+			</div>
+		</Panel>
+	);
+}

@@ -1,0 +1,83 @@
+// A segmented control: one of a few options.
+
+import type { ReactNode } from 'react';
+import { cn } from '@/lib/utils';
+
+export function Choice<T extends string | number>({
+	label,
+	value,
+	options,
+	onChange,
+	disabled,
+	large,
+}: {
+	label: string;
+	value: T | undefined;
+	options: readonly (readonly [value: T, text: ReactNode, title?: string])[];
+	onChange: (value: T) => void;
+	disabled?: boolean;
+	/** bigger buttons, for icons */
+	large?: boolean;
+}) {
+	return (
+		<div role="radiogroup" aria-label={label} className="inline-flex flex-wrap rounded-lg border border-input bg-background p-0.5">
+			{options.map(([v, text, title]) => (
+				<button
+					key={v}
+					type="button"
+					role="radio"
+					aria-checked={v === value}
+					title={title}
+					disabled={disabled}
+					onClick={() => onChange(v)}
+					className={cn(
+						'inline-flex items-center justify-center gap-1 rounded-md text-[0.8rem] font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50',
+						large ? 'relative size-10 [&_svg]:size-5.5' : 'h-6.5 px-2 [&_svg]:size-3.5',
+						v === value ? 'bg-ens-blue text-white' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+					)}
+				>
+					{text}
+				</button>
+			))}
+		</div>
+	);
+}
+
+/** a labeled range, its value on the right; double click: back to `reset` */
+export function Slider({
+	label,
+	value,
+	min,
+	max,
+	step = 1,
+	reset,
+	format = String,
+	onChange,
+}: {
+	label: string;
+	value: number;
+	min: number;
+	max: number;
+	step?: number;
+	reset?: number;
+	format?: (v: number) => string;
+	onChange: (v: number) => void;
+}) {
+	return (
+		<label className="grid grid-cols-[5.5rem_1fr_2.75rem] items-center gap-2 text-sm">
+			<span className="text-muted-foreground">{label}</span>
+			<input
+				type="range"
+				min={min}
+				max={max}
+				step={step}
+				value={value}
+				onChange={(e) => onChange(Number(e.target.value))}
+				onDoubleClick={() => reset !== undefined && onChange(reset)}
+				title={reset !== undefined ? 'Double click to reset' : undefined}
+				className="w-full accent-blue-600 dark:accent-ens-blue"
+			/>
+			<span className="text-right font-mono text-xs tabular-nums">{format(value)}</span>
+		</label>
+	);
+}

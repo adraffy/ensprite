@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<meta name="description" content="Draw pixel art, mint it on-chain for free, and use it as your ENS avatar." />
+		<title>ENSprite</title>
+		<script>
+			// apply the remembered theme before first paint (see src/lib/theme.ts)
+			(() => {
+				// light / dark if chosen, else the system's
+				let t;
+				try {
+					t = localStorage.getItem('ensprite.theme');
+				} catch {}
+				const dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+				document.documentElement.classList.toggle('dark', dark);
+				document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+			})();
+		</script>
+	</head>
+	<body>
+		<div id="root"></div>
+		<script type="module" src="/src/main.tsx"></script>
+	</body>
+</html>
