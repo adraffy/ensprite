@@ -1,0 +1,116 @@
+// The ENSprite contract: where it is, reading sprites, minting and redrawing them.
+
+import { createPublicClient, createWalletClient, custom, type Address, type Chain, type EIP1193Provider, fallback, hexToBytes, http, isAddress, parseAbi, parseEventLogs, toHex } from 'viem';
+import { foundry, mainnet, sepolia } from 'viem/chains';
+import { normalize } from 'viem/ens';
+import { decode, encode, type Sprite } from './codec';
+
+export const ABI = parseAbi([
+	'function mint(address to, bytes data) returns (uint256 id)',
+	'function update(uint256 id, bytes data)',
+	'function ownerOf(uint256 id) view returns (address)',
+	'function spriteOf(uint256 id) view returns (bytes)',
+	'function svgOf(uint256 id) view returns (string)',
+	'function tokenURI(uint256 id) view returns (string)',
+	'function render(bytes data) pure returns (string)',
+	'function totalSupply() view returns (uint128)',
+	'function tokensOf(address owner, uint256 start, uint256 count) view returns (uint256[] ids)',
+	'event Transfer(address indexed from, address indexed to, uint256 indexed id)',
+	'error InvalidSprite()',
+	'error NotTokenOwner()',
+	'error StoreFailed()',
+	'error TokenDoesNotExist()',
+	'error TransferToZeroAddress()',
+]);
+
+/** the contract, per chain: add it here once deployed (scripts/Deploy.s.sol) */
+const DEPLOYMENTS: Record<number, Address | undefined> = {
+	[mainnet.id]: undefined,
+	[sepolia.id]: undefined,
+	// `bun run chain`
+	[foundry.id]: '0x5FbDB2315678afecb367f032d93F642f64180aa3',
+};
+
+const RPCS: Record<number, string[]> = {
+	[mainnet.id]: ['https://ethereum-rpc.publicnode.com', 'https://eth.drpc.org'],
+	[sepolia.id]: ['https://ethereum-sepolia-rpc.publicnode.com', 'https://sepolia.drpc.org'],
+	[foundry.id]: ['http://127.0.0.1:8545'],
+};
+
+/** the local chain only while developing */
+export const CHAINS: Chain[] = import.meta.env?.DEV ? [foundry, mainnet, sepolia] : [mainnet, sepolia];
+
+export const contractOn = (chainId: number) => DEPLOYMENTS[chainId];
+
+export const explorerURL = (chainId: number) => CHAINS.find((c) => c.id === chainId)?.blockExplorers?.default.url ?? 'https://etherscan.io';
+
+/** calls made together go in one request */
+export const publicClient = (chain: Chain) =>
+	createPublicClient({ chain, transport: fallback(RPCS[chain.id].map((url) => http(url, { batch: { batchSize: 50 } }))) });
+
+export type Client = ReturnType<typeof publicClient>;
+
+export type Token = { id: bigint; owner: Address; sprite: Sprite };
+
+export async function readToken(client: Client, address: Address, id: bigint): Promise<Token> {
+	const token = { address, abi: ABI, args: [id] } as const;
+	const [owner, data] = await Promise.all([
+		client.readContract({ ...token, functionName: 'ownerOf' }),
+		client.readContract({ ...token, functionName: 'spriteOf' }),
+	]);
+	return { id, owner, sprite: decode(hexToBytes(data)) };
+}
+
+/** how many ids to look through per call: 2,300 gas each, so this is under every RPC's limit */
+const PAGE = 5000n;
+
+/** an address's sprites, newest first */
+export async function readOwned(client: Client, address: Address, owner: Address): Promise<Token[]> {
+	const contract = { address, abi: ABI } as const;
+	const supply = await client.readContract({ ...contract, functionName: 'totalSupply' });
+	const pages = Array.from({ length: Number((supply + PAGE - 1n) / PAGE) }, (_, i) =>
+		client.readContract({ ...contract, functionName: 'tokensOf', args: [owner, BigInt(i) * PAGE + 1n, PAGE] }),
+	);
+	const ids = (await Promise.all(pages)).flat().reverse();
+	return Promise.all(
+		ids.map(async (id) => ({ id, owner, sprite: decode(hexToBytes(await client.readContract({ ...contract, functionName: 'spriteOf', args: [id] }))) })),
+	);
+}
+
+/** who a sprite goes to: an address, or an ENS name's */
+export async function resolveRecipient(text: string): Promise<Address> {
+	if (isAddress(text)) return text;
+	if (!text.includes('.')) throw new Error(`Not an address or a name: ${text}`);
+	const address = await publicClient(mainnet).getEnsAddress({ name: normalize(text) });
+	if (!address) throw new Error(`${text} has no address`);
+	return address;
+}
+
+/** mint, or redraw token `id`; `onHash` hears the transaction as soon as it's sent */
+export async function writeSprite(
+	{ client, address, provider, account }: { client: Client; address: Address; provider: EIP1193Provider; account: Address },
+	sprite: Sprite,
+	target: { to: Address } | { id: bigint },
+	onHash: (hash: `0x${string}`) => void,
+): Promise<bigint> {
+	const wallet = createWalletClient({ account, chain: client.chain, transport: custom(provider) });
+	const data = toHex(encode(sprite));
+	const contract = { address, abi: ABI, account } as const;
+	// simulated first: a readable reason instead of a failed transaction
+	let hash: `0x${string}`;
+	if ('id' in target) {
+		const { request } = await client.simulateContract({ ...contract, functionName: 'update', args: [target.id, data] });
+		hash = await wallet.writeContract({ ...request, chain: client.chain });
+	} else {
+		const { request } = await client.simulateContract({ ...contract, functionName: 'mint', args: [target.to, data] });
+		hash = await wallet.writeContract({ ...request, chain: client.chain });
+	}
+	onHash(hash);
+	const receipt = await client.waitForTransactionReceipt({ hash });
+	if (receipt.status !== 'success') throw new Error('The transaction failed');
+	if ('id' in target) return target.id;
+	return parseEventLogs({ abi: ABI, eventName: 'Transfer', logs: receipt.logs })[0].args.id;
+}
+
+/** what goes in a name's `avatar` record (ENSIP-12) */
+export const avatarString = (chainId: number, address: Address, id: bigint) => `eip155:${chainId}/erc721:${address}/${id}`;
