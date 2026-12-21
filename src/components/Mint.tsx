@@ -1,29 +1,49 @@
 // What will be minted, exactly as the contract draws it, what it costs, and the buttons to do it.
 
-import { useState } from 'react';
-import { SaveIcon, SparklesIcon, XIcon } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { PlusIcon, SaveIcon, SendIcon, SparklesIcon, XIcon } from 'lucide-react';
 import type { Address } from 'viem';
 import { CopyButton } from '@/components/CopyButton';
 import { CHECKER, SpriteImage } from '@/components/Pixels';
 import { Panel } from '@/components/Row';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
-import { encodedLength, MAX_COLORS, type Sprite } from '@/lib/codec';
+import { describe, encodedLength, MAX_COLORS, type Sprite } from '@/lib/codec';
 import { type Action, gasFor } from '@/lib/gas';
-import { avatarString } from '@/lib/nft';
-import { type Fees, formatCost, formatGwei } from '@/lib/useFees';
+import { avatarString, type Token } from '@/lib/nft';
+import { type CostUnit, type Fees, formatCost, formatGas, formatGwei, knownUnit } from '@/lib/useFees';
 import { cn } from '@/lib/utils';
+
+/** a sprite in the menu of what to save over: how it is now */
+function TokenRow({ token: { id, sprite } }: { token: Token }) {
+	const length = useMemo(() => encodedLength(sprite), [sprite]);
+	return (
+		<span className="flex items-center gap-2.5">
+			<span className={cn('block shrink-0 overflow-hidden rounded border', CHECKER)}>
+				<SpriteImage sprite={sprite} className="size-10" />
+			</span>
+			<span className="grid text-left leading-tight">
+				<span className="font-medium">#{String(id)}</span>
+				<span className="text-xs text-muted-foreground">
+					{describe(sprite)} • {length} bytes
+				</span>
+			</span>
+		</span>
+	);
+}
 
 export function Mint({
 	sprite,
 	action,
 	fees,
+	unit,
+	testnet,
 	chainId,
 	contract,
 	account,
-	ownedIds,
+	tokens,
 	target,
 	busy,
 	blocked,
@@ -34,10 +54,15 @@ export function Mint({
 	sprite?: Sprite;
 	action: Action;
 	fees?: Fees;
+	/** what to show the cost in */
+	unit: CostUnit;
+	/** its ETH isn't worth anything */
+	testnet: boolean;
 	chainId: number;
 	contract?: Address;
 	account?: Address;
-	ownedIds: bigint[];
+	/** the account's sprites */
+	tokens: Token[];
 	/** the owned sprite to redraw, or undefined to mint a new one */
 	target?: bigint;
 	busy: boolean;
@@ -50,6 +75,7 @@ export function Mint({
 	/** who gets it, undefined: you. Closing the field forgets it, so it's never sent to someone you don't see here */
 	const [to, setTo] = useState<string>();
 	const isNew = target === undefined;
+	const over = tokens.find((t) => t.id === target);
 	const hint = blocked ?? (!account && contract ? 'Connect a wallet to mint.' : isNew && to === '' ? 'Who is it for?' : undefined);
 	const length = sprite && encodedLength(sprite);
 	const gas = length && gasFor(action, length);
@@ -71,35 +97,61 @@ export function Mint({
 				)}
 				{sprite && gas && (
 					<p className="text-center text-sm" data-testid="estimate" title={`${gas.toLocaleString()} gas${fees ? ` at ${formatGwei(fees.gasPrice)}` : ''}, estimated here`}>
-						<span className="text-lg font-semibold">≈ {formatCost(gas, fees)}</span>
+						<span className="text-lg font-semibold">{formatCost(gas, unit, fees).replace(/^(?!<)/, '≈ ')}</span>
+						{testnet && knownUnit(unit, fees) === 'usd' && <span className="text-xs text-muted-foreground"> if this ETH were real</span>}
 						<span className="block text-xs text-muted-foreground">
-							{length} bytes, {Math.round(gas / 1000)}k gas{fees ? ` at ${formatGwei(fees.gasPrice)}` : ''}
+							{[`${length} bytes`, knownUnit(unit, fees) !== 'gas' && `${formatGas(gas)} gas`, fees && formatGwei(fees.gasPrice)].filter(Boolean).join(' • ')}
 						</span>
 					</p>
 				)}
 				{account && contract && (
 					<div className="grid gap-2 text-sm empty:hidden">
-						{ownedIds.length > 0 && (
+						{tokens.length > 0 && (
 							<div className="flex items-center gap-2">
-								<span className="w-12 text-muted-foreground">Save</span>
-								<Select value={target === undefined ? 'new' : String(target)} onValueChange={(v) => onTarget(v === 'new' ? undefined : BigInt(v))} disabled={busy}>
-									<SelectTrigger size="sm" className="flex-1 bg-background" aria-label="Save as">
-										<SelectValue />
+								<span className="w-14 text-muted-foreground">Save as</span>
+								<Select value={isNew ? 'new' : String(target)} onValueChange={(v) => onTarget(v === 'new' ? undefined : BigInt(v))} disabled={busy}>
+									<SelectTrigger className="min-w-0 flex-1 bg-background" aria-label="Save as">
+										<SelectValue>
+											{over ? (
+												<>
+													<span className={cn('block shrink-0 overflow-hidden rounded-sm', CHECKER)}>
+														<SpriteImage sprite={over.sprite} className="size-5" />
+													</span>
+													#{String(over.id)}
+												</>
+											) : (
+												<>
+													<PlusIcon /> New
+												</>
+											)}
+										</SelectValue>
 									</SelectTrigger>
-									<SelectContent>
-										<SelectItem value="new">As a new sprite</SelectItem>
-										{ownedIds.map((id) => (
-											<SelectItem key={String(id)} value={String(id)}>
-												Over ENSprite #{String(id)}
+									<SelectContent position="popper" className="max-h-[min(24rem,var(--radix-select-content-available-height))]">
+										<SelectGroup>
+											<SelectItem value="new" className="py-1.5">
+												<span className="flex items-center gap-2.5">
+													<span className="flex size-10 shrink-0 items-center justify-center rounded border border-dashed">
+														<PlusIcon />
+													</span>
+													<span className="font-medium">New</span>
+												</span>
 											</SelectItem>
-										))}
+										</SelectGroup>
+										<SelectSeparator className="mx-0 my-0" />
+										<SelectGroup>
+											{tokens.map((token) => (
+												<SelectItem key={String(token.id)} value={String(token.id)} textValue={`#${token.id}`} className="py-1.5">
+													<TokenRow token={token} />
+												</SelectItem>
+											))}
+										</SelectGroup>
 									</SelectContent>
 								</Select>
 							</div>
 						)}
 						{isNew && to !== undefined && (
 							<div className="flex items-center gap-2" title="For a name's avatar to count as verified, the address the name points to must own the sprite">
-								<span className="w-12 text-muted-foreground">To</span>
+								<span className="w-14 text-muted-foreground">To</span>
 								<Input
 									autoFocus
 									className="h-7 flex-1 bg-background"
@@ -123,14 +175,9 @@ export function Mint({
 				</Button>
 				{hint && <p className="text-center text-xs text-muted-foreground">{hint}</p>}
 				{account && contract && isNew && to === undefined && (
-					<button
-						type="button"
-						className="justify-self-center text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline disabled:pointer-events-none disabled:opacity-50"
-						onClick={() => setTo('')}
-						disabled={busy}
-					>
-						Mint to someone else
-					</button>
+					<Button variant="outline" className="bg-background" onClick={() => setTo('')} disabled={busy}>
+						<SendIcon /> Mint to someone else
+					</Button>
 				)}
 				{target !== undefined && contract && (
 					<div className="grid gap-1 rounded-md border bg-background p-2 text-xs">

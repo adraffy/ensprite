@@ -17,10 +17,11 @@ For apps to show it, the address the name resolves to must own the sprite. Whoev
 
 ## The website
 
-- **Draw**: pencil, eraser, fill, color picker; flip, rotate, trim to the art, resize; undo and redo.
+- **Draw**: pencil, eraser, fill, color picker; flip, rotate, trim to the art; undo and redo.
+- **Resize**: see it at another size or in fewer colors, before and after, then apply it.
 - **Import**: paste, drop or upload any image. Crop or trim it, pick a size, reduce the colors (its own, or a palette like PICO-8 or Game Boy) and dither, with a live preview.
 - **Find** any sprite by its id, or by an ENS name whose avatar it is, to edit a copy.
-- **Costs**: what minting takes, and what other sizes and numbers of colors would. It's worked out in the browser: the RPC is only asked for the gas price, once a minute.
+- **Costs**: what minting takes, and what other sizes and numbers of colors would (pick one to try it; equal ones are joined), in dollars or ETH. It's worked out in the browser: an RPC is only asked for the gas price, once a minute, and for ETH's price, once an hour.
 
 ## The contract
 

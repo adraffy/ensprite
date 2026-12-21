@@ -13,7 +13,7 @@ import {
 	PencilIcon,
 	PipetteIcon,
 	Redo2Icon,
-	RotateCwIcon,
+	ScalingIcon,
 	Trash2Icon,
 	Undo2Icon,
 } from 'lucide-react';
@@ -21,9 +21,8 @@ import { Choice } from '@/components/Choice';
 import { BitmapCanvas, CHECKER } from '@/components/Pixels';
 import { Panel } from '@/components/Row';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { type Bitmap, blank, CLEAR, colorsOf, fill, flipX, flipY, fromHex, line, recolor, resizeCanvas, rotate, scale, SIZES, toHex, trim } from '@/lib/bitmap';
-import { MAX_COLORS, MAX_SIZE } from '@/lib/codec';
+import { type Bitmap, blank, CLEAR, fill, flipX, flipY, fromHex, inksOf, line, recolor, rotate, toHex, trim } from '@/lib/bitmap';
+import { describeSize, MAX_COLORS } from '@/lib/codec';
 import { PICO8 } from '@/lib/palettes';
 import type { Editor as EditorState } from '@/lib/useEditor';
 import { cn } from '@/lib/utils';
@@ -61,6 +60,15 @@ function ToolIcon({ tool, icon: Icon, color, selected }: { tool: Tool; icon: Luc
 	);
 }
 
+/** a tilted box and which way it turns, in lucide's style (its own rotate icons look like reload) */
+const RotateIcon = () => (
+	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+		<rect x="4.5" y="9.5" width="10" height="10" rx="1.5" transform="rotate(20 9.5 14.5)" />
+		<path d="M12.5 3a7.5 7.5 0 0 1 7.5 7.5v1" />
+		<path d="m17 8.5 3 3 3-3" />
+	</svg>
+);
+
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const UNDO = IS_MAC ? '⌘Z' : 'Ctrl Z';
 const REDO = IS_MAC ? '⇧⌘Z' : 'Ctrl Y';
@@ -72,7 +80,7 @@ const Key = ({ children }: { children: string }) => (
 	</span>
 );
 
-/** the size of the paint tools (Choice's large) */
+/** the size of the paint tools (Choice's `large`) */
 function IconButton({
 	title,
 	shortcut,
@@ -134,23 +142,33 @@ function ColorButton({ value, title, onChange, children }: { value: number; titl
 	);
 }
 
-export function Editor({ editor, corner, onImport }: { editor: EditorState; corner?: ReactNode; onImport: (file: File) => void }) {
+export function Editor({
+	editor,
+	hidden,
+	onImport,
+	onResize,
+}: {
+	editor: EditorState;
+	/** something else is in its place (it stays, to keep the tool and color) */
+	hidden: boolean;
+	onImport: (file: File) => void;
+	onResize: () => void;
+}) {
 	const { bitmap, set, undo, redo } = editor;
 	const { size } = bitmap;
 	const [tool, setTool] = useState<Tool>('pencil');
 	const [color, setColor] = useState(PICO8[8]);
 	const [grid, setGrid] = useState(true);
-	const [stretch, setStretch] = useState(true);
-	const [customSize, setCustomSize] = useState('');
 	/** the stroke being drawn: one undo step */
 	const [draft, setDraft] = useState<Bitmap>();
 	const [hover, setHover] = useState<[x: number, y: number]>();
 	const last = useRef<[x: number, y: number] | undefined>(undefined);
 	const file = useRef<HTMLInputElement>(null);
 	const shown = draft ?? bitmap;
-	const colors = useMemo(() => colorsOf(bitmap), [bitmap]);
+	const inks = useMemo(() => inksOf(bitmap), [bitmap]);
 
 	useEffect(() => {
+		if (hidden) return;
 		const onKey = (e: KeyboardEvent) => {
 			if ((e.target as HTMLElement).closest('input:not([type=range]), textarea, [role=dialog], [role=listbox]')) return;
 			const key = e.key.toLowerCase();
@@ -169,7 +187,7 @@ export function Editor({ editor, corner, onImport }: { editor: EditorState; corn
 		};
 		window.addEventListener('keydown', onKey);
 		return () => window.removeEventListener('keydown', onKey);
-	}, [undo, redo]);
+	}, [undo, redo, hidden]);
 
 	const cell = (e: PointerEvent): [x: number, y: number] => {
 		const box = e.currentTarget.getBoundingClientRect();
@@ -211,13 +229,11 @@ export function Editor({ editor, corner, onImport }: { editor: EditorState; corn
 		setDraft(undefined);
 	};
 
-	const resize = (n: number) => n !== size && set((stretch ? scale : resizeCanvas)(bitmap, n));
-
 	return (
-		<Panel title="Editor" icon={<PencilIcon />} corner={corner}>
+		<Panel title="Editor" icon={<PencilIcon />} className={hidden ? 'hidden' : undefined}>
 			<div className="grid gap-3 px-3 pt-2 pb-3">
 				<div className="flex flex-wrap items-center gap-2">
-					<Choice large label="Tool" value={tool} options={TOOLS.map(
+					<Choice look="large" label="Tool" value={tool} options={TOOLS.map(
 							([t, icon, key, title]) =>
 								[
 									t,
@@ -232,7 +248,7 @@ export function Editor({ editor, corner, onImport }: { editor: EditorState; corn
 						<IconButton
 							title="Clear"
 							onClick={() => set(blank(size))}
-							className="text-red-600 hover:bg-red-100 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950 dark:hover:text-red-300"
+							className="hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-950 dark:hover:text-red-400"
 						>
 							<Trash2Icon />
 						</IconButton>
@@ -251,8 +267,8 @@ export function Editor({ editor, corner, onImport }: { editor: EditorState; corn
 						<IconButton title="Flip vertically" onClick={() => set(flipY(bitmap))}>
 							<FlipHorizontal2Icon />
 						</IconButton>
-						<IconButton title="Rotate" onClick={() => set(rotate(bitmap))}>
-							<RotateCwIcon />
+						<IconButton title="Rotate clockwise" onClick={() => set(rotate(bitmap))}>
+							<RotateIcon />
 						</IconButton>
 						<IconButton title="Trim: crop to the art and center it" onClick={() => set(trim(bitmap))}>
 							<CropIcon />
@@ -294,7 +310,7 @@ export function Editor({ editor, corner, onImport }: { editor: EditorState; corn
 					}}>
 						Color
 					</ColorButton>
-					{colors.includes(color) && (
+					{inks.includes(color) && (
 						<ColorButton
 							value={color}
 							title="Change this color everywhere in the image"
@@ -306,12 +322,12 @@ export function Editor({ editor, corner, onImport }: { editor: EditorState; corn
 							Recolor
 						</ColorButton>
 					)}
-					<span className="ml-auto text-sm text-muted-foreground">
-						{colors.length} of {MAX_COLORS} colors
+					<span className="ml-auto text-sm text-muted-foreground" title={`At most ${MAX_COLORS} colors, counting transparent`}>
+						{describeSize(size, inks.length)}
 					</span>
 				</div>
 				<div className="flex flex-wrap gap-1.5" role="group" aria-label="Colors in the image">
-					{[...new Set([...colors.filter((c) => c !== CLEAR), ...PICO8])].map((c) => (
+					{[...new Set([...inks, ...PICO8])].map((c) => (
 						<Swatch
 							key={c}
 							color={c}
@@ -326,31 +342,9 @@ export function Editor({ editor, corner, onImport }: { editor: EditorState; corn
 				</div>
 
 				<div className="flex flex-wrap items-center gap-2 text-sm">
-					<span className="text-muted-foreground">Size</span>
-					<Choice label="Size" value={size} options={SIZES.map((n) => [n, String(n)] as const)} onChange={resize} />
-					<Input
-						className="h-7 w-16"
-						inputMode="numeric"
-						placeholder={String(size)}
-						aria-label="Another size"
-						title={`Another size, 1 to ${MAX_SIZE}: press Enter`}
-						value={customSize}
-						onChange={(e) => setCustomSize(e.target.value.replace(/\D/g, ''))}
-						onKeyDown={(e) => {
-							if (e.key !== 'Enter' || !Number(customSize)) return;
-							resize(Math.min(MAX_SIZE, Number(customSize)));
-							setCustomSize('');
-						}}
-					/>
-					<Choice
-						label="How to resize"
-						value={stretch ? 'scale' : 'canvas'}
-						options={[
-							['scale', 'Scale', 'Stretch or shrink the image'],
-							['canvas', 'Canvas', 'Grow or crop around the middle'],
-						]}
-						onChange={(v) => setStretch(v === 'scale')}
-					/>
+					<Button variant="outline" size="sm" onClick={onResize} title="Another size, or fewer colors">
+						<ScalingIcon /> Resize
+					</Button>
 					<Button variant="outline" size="sm" className="ml-auto" onClick={() => file.current!.click()} title="Or paste (⌘V) or drop an image anywhere">
 						<ImageUpIcon /> Import image
 					</Button>

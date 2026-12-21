@@ -26,6 +26,9 @@ export function colorsOf({ pixels }: Bitmap): number[] {
 	return [...uses.keys()].sort((a, b) => uses.get(b)! - uses.get(a)! || a - b);
 }
 
+/** the colors used, but for CLEAR */
+export const inksOf = (b: Bitmap) => colorsOf(b).filter((c) => c !== CLEAR);
+
 /** undefined: too many colors */
 export function toSprite(bitmap: Bitmap): Sprite | undefined {
 	const colors = colorsOf(bitmap);

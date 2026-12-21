@@ -1,11 +1,12 @@
-// What's remembered between visits: the network and the wallet.
+// What's remembered between visits: the network, the wallet, and what costs are shown in.
 
 import { useCallback, useState } from 'react';
+import type { CostUnit } from './useFees';
 import type { WalletSaved } from './useWalletConnection';
 
 const KEY = 'ensprite.settings';
 
-export type Saved = WalletSaved & { chainId?: number };
+export type Saved = WalletSaved & { chainId?: number; costs?: CostUnit };
 
 function read(): Saved {
 	try {

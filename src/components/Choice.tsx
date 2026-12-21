@@ -1,4 +1,4 @@
-// A segmented control: one of a few options.
+// Settings: a segmented control (one of a few options), a slider, and a label beside either.
 
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
@@ -9,18 +9,18 @@ export function Choice<T extends string | number>({
 	options,
 	onChange,
 	disabled,
-	large,
+	look = 'normal',
 }: {
 	label: string;
 	value: T | undefined;
 	options: readonly (readonly [value: T, text: ReactNode, title?: string])[];
 	onChange: (value: T) => void;
 	disabled?: boolean;
-	/** bigger buttons, for icons */
-	large?: boolean;
+	/** `large`: for icons; `small`: as high as a small button */
+	look?: 'small' | 'normal' | 'large';
 }) {
 	return (
-		<div role="radiogroup" aria-label={label} className="inline-flex flex-wrap rounded-lg border border-input bg-background p-0.5">
+		<div role="radiogroup" aria-label={label} className={cn('inline-flex border border-input bg-background', look === 'small' ? 'rounded-md p-px' : 'flex-wrap rounded-lg p-0.5')}>
 			{options.map(([v, text, title]) => (
 				<button
 					key={v}
@@ -31,14 +31,26 @@ export function Choice<T extends string | number>({
 					disabled={disabled}
 					onClick={() => onChange(v)}
 					className={cn(
-						'inline-flex items-center justify-center gap-1 rounded-md text-[0.8rem] font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50',
-						large ? 'relative size-10 [&_svg]:size-5.5' : 'h-6.5 px-2 [&_svg]:size-3.5',
+						'inline-flex items-center justify-center gap-1 font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50',
+						look === 'small' ? 'h-6 rounded-[5px] px-1.5 text-xs' : 'rounded-md text-[0.8rem]',
+						look === 'normal' && 'h-6.5 px-2 [&_svg]:size-3.5',
+						look === 'large' && 'relative size-10 [&_svg]:size-5.5',
 						v === value ? 'bg-ens-blue text-white' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
 					)}
 				>
 					{text}
 				</button>
 			))}
+		</div>
+	);
+}
+
+/** a setting, beside its label (lined up with the sliders) */
+export function Option({ label, children }: { label: string; children: ReactNode }) {
+	return (
+		<div className="grid grid-cols-[5.5rem_1fr] items-center gap-2 text-sm">
+			<span className="text-muted-foreground">{label}</span>
+			<div className="flex flex-wrap items-center gap-2">{children}</div>
 		</div>
 	);
 }

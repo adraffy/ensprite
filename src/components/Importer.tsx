@@ -1,14 +1,14 @@
 // An image → pixel art: crop it, pick a size, reduce its colors, dither; the result follows every change.
 
-import { type ReactNode, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { CropIcon, ImageUpIcon, PencilIcon, XIcon } from 'lucide-react';
-import { Choice, Slider } from '@/components/Choice';
+import { Choice, Option, Slider } from '@/components/Choice';
 import { Cropper } from '@/components/Cropper';
 import { CHECKER, SpriteImage } from '@/components/Pixels';
 import { Panel } from '@/components/Row';
 import { Button } from '@/components/ui/button';
-import { type Bitmap, CLEAR, colorsOf, fromHex, fromSprite, SIZES, toHex, toRGB } from '@/lib/bitmap';
-import { MAX_COLORS, type Sprite } from '@/lib/codec';
+import { type Bitmap, CLEAR, fromHex, fromSprite, inksOf, SIZES, toHex, toRGB } from '@/lib/bitmap';
+import { describe, MAX_COLORS, type Sprite } from '@/lib/codec';
 import { type Adjust, adjust, centerCrop, type Crop, fitCrop, sample, type Sampling, type Source, trimSource, zoomCrop } from '@/lib/image';
 import { PALETTES } from '@/lib/palettes';
 import { type Dither, quantize } from '@/lib/quantize';
@@ -18,16 +18,6 @@ type PaletteKey = 'auto' | 'editor' | keyof typeof PALETTES;
 
 const UNADJUSTED: Adjust = { brightness: 0, contrast: 0, saturation: 0 };
 const percent = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`;
-
-/** a setting, beside its label (lined up with the sliders) */
-function Option({ label, children }: { label: string; children: ReactNode }) {
-	return (
-		<div className="grid grid-cols-[5.5rem_1fr] items-center gap-2 text-sm">
-			<span className="text-muted-foreground">{label}</span>
-			<div className="flex flex-wrap items-center gap-2">{children}</div>
-		</div>
-	);
-}
 
 /** makes the sprite at a size and number of colors, for the price table */
 export type Make = (size: number, colors: number) => Sprite;
@@ -70,7 +60,7 @@ export function Importer({
 
 	const make = useMemo<Make>(() => {
 		const palette =
-			paletteKey === 'auto' ? undefined : (paletteKey === 'editor' ? colorsOf(current).filter((c) => c !== CLEAR) : PALETTES[paletteKey].colors).map(toRGB);
+			paletteKey === 'auto' ? undefined : (paletteKey === 'editor' ? inksOf(current) : PALETTES[paletteKey].colors).map(toRGB);
 		return (size, colors) => {
 			const rgba = adjust(sample(source, crop, size, sampling), adjusted);
 			if (background !== CLEAR) {
@@ -89,7 +79,7 @@ export function Importer({
 	const sprite = useMemo(() => slow(size, colors), [slow, size, colors]);
 	useEffect(() => onMake(slow), [slow, onMake]);
 
-	const editorColors = colorsOf(current).filter((c) => c !== CLEAR).length;
+	const editorColors = inksOf(current).length;
 	const adjustment = (key: keyof Adjust, label: string) => (
 		<Slider label={label} value={adjusted[key]} min={-1} max={1} step={0.05} reset={0} format={percent} onChange={(v) => setAdjusted({ ...adjusted, [key]: v })} />
 	);
@@ -128,7 +118,7 @@ export function Importer({
 							<SpriteImage sprite={sprite} className="size-full" alt="The result" />
 						</div>
 						<div className="flex h-6 items-center justify-center gap-2 text-sm text-muted-foreground">
-							{size}×{size}, {sprite.palette.length} color{sprite.palette.length === 1 ? '' : 's'}
+							{describe(sprite)}
 						</div>
 					</div>
 				</div>
