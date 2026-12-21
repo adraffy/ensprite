@@ -1,6 +1,6 @@
 // The ENSprite contract: where it is, reading sprites, minting and redrawing them.
 
-import { createPublicClient, createWalletClient, custom, type Address, type Chain, type EIP1193Provider, fallback, hexToBytes, http, isAddress, parseAbi, parseEventLogs, toHex } from 'viem';
+import { createPublicClient, createWalletClient, custom, type Address, type Chain, type EIP1193Provider, fallback, hexToBytes, http, isAddress, isAddressEqual, parseAbi, parseEventLogs, toHex } from 'viem';
 import { foundry, mainnet, sepolia } from 'viem/chains';
 import { normalize } from 'viem/ens';
 import { decode, encode, type Sprite } from './codec';
@@ -114,3 +114,31 @@ export async function writeSprite(
 
 /** what goes in a name's `avatar` record (ENSIP-12) */
 export const avatarString = (chainId: number, address: Address, id: bigint) => `eip155:${chainId}/erc721:${address}/${id}`;
+
+/** the sprite on chain `chainId` that a name's `avatar` record points to, else an error that says what it is instead */
+export function avatarSprite(name: string, avatar: string | null, chainId: number, contracts = contractOn): bigint {
+	if (!avatar) throw new Error(`${name} has no avatar`);
+	const [, chain, address, id] = /^eip155:(\d+)\/erc721:(0x[0-9a-f]{40})\/(\d+)$/i.exec(avatar) ?? [];
+	const contract = chain && contracts(Number(chain));
+	if (contract && isAddressEqual(contract, address as Address)) {
+		if (Number(chain) === chainId) return BigInt(id);
+		const other = CHAINS.find((c) => c.id === Number(chain));
+		if (other) throw new Error(`${name}'s avatar is ENSprite #${id} on ${other.name}: switch the network to see it`);
+	}
+	throw new Error(`${name}'s avatar isn't an ENSprite`);
+}
+
+/** what can be looked up: an id (`1`, `#1`) or an ENS name */
+export const isFindable = (text: string) => /^#?\d+$/.test(text) || /[^.]\.[^.]/.test(text);
+
+/** a sprite by its id, or the one that is an ENS name's avatar */
+export async function findToken(client: Client, address: Address, text: string): Promise<Token> {
+	const id = /^#?\d+$/.test(text)
+		? BigInt(text.replace('#', ''))
+		: avatarSprite(text, await publicClient(mainnet).getEnsText({ name: normalize(text), key: 'avatar' }), client.chain.id);
+	try {
+		return await readToken(client, address, id);
+	} catch (err) {
+		throw /TokenDoesNotExist/.test(String(err)) ? new Error(`ENSprite #${id} doesn't exist`) : err;
+	}
+}

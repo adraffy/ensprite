@@ -1,0 +1,28 @@
+import { expect, test } from 'bun:test';
+import { mainnet, sepolia } from 'viem/chains';
+import { avatarSprite, avatarString, isFindable } from '../src/lib/nft';
+
+const HERE = '0x5FbDB2315678afecb367f032d93F642f64180aa3';
+const contracts = (chainId: number) => (chainId === mainnet.id || chainId === sepolia.id ? HERE : undefined);
+const find = (avatar: string | null) => avatarSprite('a.eth', avatar, mainnet.id, contracts);
+
+test("a name's avatar: the sprite, or what it is instead", () => {
+	expect(find(avatarString(mainnet.id, HERE, 12n))).toBe(12n);
+	expect(find(`eip155:1/erc721:${HERE.toLowerCase()}/3`)).toBe(3n);
+	for (const none of [null, '']) expect(() => find(none)).toThrow('a.eth has no avatar');
+	expect(() => find(avatarString(sepolia.id, HERE, 5n))).toThrow("a.eth's avatar is ENSprite #5 on Sepolia: switch the network to see it");
+	for (const other of [
+		'https://example.com/a.png',
+		'data:image/svg+xml;base64,PHN2Zz4=',
+		'eip155:1/erc721:0xbc4ca0eda7647a8ab7c2061c2e118a18a936f13d/0',
+		`eip155:1/erc1155:${HERE}/1`,
+		`eip155:10/erc721:${HERE}/1`,
+		`eip155:1/erc721:${HERE}/`,
+	])
+		expect(() => find(other)).toThrow("a.eth's avatar isn't an ENSprite");
+});
+
+test('what can be looked up', () => {
+	for (const yes of ['1', '#12', 'raffy.eth', 'a.b.c', '1.eth']) expect(isFindable(yes)).toBe(true);
+	for (const no of ['', '#', 'raffy', 'raffy.', '.eth', '0x12']) expect(isFindable(no)).toBe(false);
+});

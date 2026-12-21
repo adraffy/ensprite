@@ -15,6 +15,10 @@ export const MAX_COLORS = 64;
 /** a square image: rows of palette indexes; `null` is transparent, only ever the first color */
 export type Sprite = { size: number; palette: (RGB | null)[]; pixels: number[] };
 
+/** eg. `32px • 12 colors`, not counting transparent (they're all square) */
+export const describeSize = (size: number, colors: number) => `${size}px • ${colors} color${colors === 1 ? '' : 's'}`;
+export const describe = ({ size, palette }: Sprite) => describeSize(size, palette.filter(Boolean).length);
+
 /** what a pixel is made of: bits with a learned probability, and picks among `n` equally likely choices */
 type Coder = {
 	bit(context: number, bit?: boolean): boolean;
