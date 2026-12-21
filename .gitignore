@@ -1,0 +1,10 @@
+node_modules
+dist
+out
+cache
+broadcast
+.env
+*.local
+*.log
+.DS_Store
+.claude/

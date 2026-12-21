@@ -1,0 +1,12 @@
+[profile.default]
+src = "contracts"
+test = "test/sol"
+script = "scripts"
+out = "out"
+libs = ["lib"]
+solc = "0.8.30"
+evm_version = "prague"
+via_ir = true
+optimizer = true
+optimizer_runs = 1_000_000
+fs_permissions = [{ access = "read", path = "./test/fixtures" }]
