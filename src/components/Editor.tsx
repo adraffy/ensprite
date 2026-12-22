@@ -49,6 +49,14 @@ const TINTS: Partial<Record<Tool, { d: string; className?: string }>> = {
 	},
 };
 
+/** the pick tool's icon as a cursor, outlined to show on any color; it picks what's under its tip */
+const DROPPER = (() => {
+	const tube = 'm12 9-8.414 8.414A2 2 0 0 0 3 18.828v1.344a2 2 0 0 1-.586 1.414A2 2 0 0 1 3.828 21h1.344a2 2 0 0 0 1.414-.586L15 12';
+	const bulb = 'm18 9 .4.4a1 1 0 1 1-3 3l-3.8-3.8a1 1 0 1 1 3-3l.4.4 3.4-3.4a1 1 0 1 1 3 3z';
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="-1 -1 26 26" stroke-linecap="round" stroke-linejoin="round"><g fill="#fff" stroke="#fff" stroke-width="5"><path d="${tube}"/><path d="${bulb}"/></g><g stroke="#000" stroke-width="2"><path d="${tube}M2 22l.414-.414" fill="none"/><path d="${bulb}"/></g></svg>`;
+	return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 3 23, crosshair`;
+})();
+
 /** a tool's icon, tinted unless it's the selected one (white on blue) */
 function ToolIcon({ tool, icon: Icon, color, selected }: { tool: Tool; icon: LucideIcon; color: number; selected: boolean }) {
 	const tint = selected ? undefined : TINTS[tool];
@@ -294,6 +302,8 @@ export function Editor({
 	/** the stroke being drawn: one undo step */
 	const [draft, setDraft] = useState<Bitmap>();
 	const [hover, setHover] = useState<[x: number, y: number]>();
+	/** Alt is held: a click picks a color, whatever the tool */
+	const [alt, setAlt] = useState(false);
 	const last = useRef<[x: number, y: number] | undefined>(undefined);
 	const file = useRef<HTMLInputElement>(null);
 	const shown = draft ?? bitmap;
@@ -336,6 +346,20 @@ export function Editor({
 		return () => window.removeEventListener('keydown', onKey);
 	}, [undo, redo, hidden, selectTool]);
 
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => setAlt(e.altKey);
+		// released in another window (Alt+Tab): there's no keyup
+		const onBlur = () => setAlt(false);
+		window.addEventListener('keydown', onKey);
+		window.addEventListener('keyup', onKey);
+		window.addEventListener('blur', onBlur);
+		return () => {
+			window.removeEventListener('keydown', onKey);
+			window.removeEventListener('keyup', onKey);
+			window.removeEventListener('blur', onBlur);
+		};
+	}, []);
+
 	const cell = (e: PointerEvent): [x: number, y: number] => {
 		const box = e.currentTarget.getBoundingClientRect();
 		return [Math.floor(((e.clientX - box.left) / box.width) * size), Math.floor(((e.clientY - box.top) / box.height) * size)];
@@ -361,6 +385,7 @@ export function Editor({
 	};
 	const move = (e: PointerEvent<HTMLDivElement>) => {
 		const [x, y] = cell(e);
+		setAlt(e.altKey);
 		setHover(x >= 0 && y >= 0 && x < size && y < size ? [x, y] : undefined);
 		if (!last.current) return;
 		const [X, Y] = last.current;
@@ -375,7 +400,7 @@ export function Editor({
 	};
 
 	return (
-		<Panel title="Editor" icon={<PencilIcon />} className={hidden ? 'hidden' : undefined}>
+		<Panel title="Pixel Editor" icon={<PencilIcon />} className={hidden ? 'hidden' : undefined}>
 			<div className="grid gap-3 px-3 pt-2 pb-3">
 				{/* always one row: 11 buttons, or 8 and a menu on a phone, share what the colors, borders and gaps leave */}
 				<div className="@container">
@@ -426,7 +451,8 @@ export function Editor({
 				</div>
 
 				<div
-					className={cn('relative mx-auto aspect-square w-full max-w-[min(36rem,75svh)] touch-none overflow-hidden rounded-md border select-none', CHECKER, tool === 'pick' ? 'cursor-crosshair' : 'cursor-cell')}
+					className={cn('relative mx-auto aspect-square w-full max-w-[min(36rem,75svh)] touch-none overflow-hidden rounded-md border cursor-cell select-none', CHECKER)}
+					style={tool === 'pick' || (alt && !draft) ? { cursor: DROPPER } : undefined}
 					onPointerDown={down}
 					onPointerMove={move}
 					onPointerUp={up}
