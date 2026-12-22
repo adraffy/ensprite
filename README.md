@@ -70,6 +70,7 @@ bun run build   # → dist/, static, works under any path
 bun run index                           # add the sprites minted or redrawn since to data/sprites.sqlite
 bun run grid 24x16                      # draw 24 columns and 16 rows of them → images/grid.png
 bun run grid 24x16 3 images/grid.jpg    # 3 times as large, as a JPG
+bun run grid 16                         # a square: 16x16
 ```
 
 [`data/sprites.sqlite`](data/sprites.sqlite) has every sprite up to when it was last committed. `index` takes about 10 seconds, or `index sepolia` for the ones there. Each sprite is a row: `chain`, `id`, `owner`, `size`, `colors`, `data` (as the contract stores it) and `png` (a pixel each). To have them as files:

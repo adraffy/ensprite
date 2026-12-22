@@ -1,5 +1,5 @@
 // Draws the indexed sprites as one image: shuffled, each drawing once, and neighbors as different as can be.
-// `bun run grid <columns>x<rows> [upscale] [file.png|file.jpg] [--seed n] [--background '#rrggbb'] [--flat] [--chain name]`
+// `bun run grid <columns>[x<rows>] [upscale] [file.png|file.jpg] [--seed n] [--background '#rrggbb'] [--flat] [--chain name]`
 
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -11,7 +11,7 @@ import { toLab } from '../src/lib/quantize';
 import { DB, openDB } from './indexer';
 import { rgbaToPNG } from './png';
 
-const USAGE = "bun run grid <columns>x<rows> [upscale] [file.png|file.jpg] [--seed n] [--background '#rrggbb'] [--flat] [--chain name]";
+const USAGE = "bun run grid <columns>[x<rows>] [upscale] [file.png|file.jpg] [--seed n] [--background '#rrggbb'] [--flat] [--chain name]";
 
 /** a cell, before upscaling: every sprite fills it, whatever its size */
 export const CELL = MAX_SIZE;
@@ -171,7 +171,8 @@ if (import.meta.main) {
 		options: { seed: { type: 'string' }, background: { type: 'string' }, flat: { type: 'boolean' }, chain: { type: 'string' } },
 	});
 	const [grid = '', ...rest] = positionals;
-	const [, columns, rows] = (/^(\d+)x(\d+)$/.exec(grid) ?? []).map(Number);
+	// (just one number: a square)
+	const [, columns, rows = columns] = /^(\d+)(?:x(\d+))?$/.exec(grid)?.map((n) => (n ? Number(n) : undefined)) ?? [];
 	const upscale = /^\d+$/.test(rest[0]) ? Number(rest.shift()) : 1;
 	const [file = 'images/grid.png', extra] = rest;
 	const seed = values.seed === undefined ? Math.floor(Math.random() * 1e6) : Number(values.seed);
