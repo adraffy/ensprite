@@ -580,6 +580,7 @@
   },
   "verified": {
     "sourcify": true,
-    "etherscan": true
+    "etherscan": true,
+    "blockscout": true
   }
 }
