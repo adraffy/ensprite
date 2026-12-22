@@ -99,7 +99,7 @@ export function Mint({
 	const length = sprite && encodedLength(sprite);
 	const gas = length && gasFor(action, length);
 	return (
-		<Panel title={target === undefined ? 'Mint' : `Update #${target}`} icon={<SparklesIcon />} tone="norm">
+		<Panel title={target === undefined ? 'Mint' : 'Update'} icon={<SparklesIcon />} tone="norm">
 			<div className="grid gap-3 px-3 pt-2 pb-3">
 				{sprite && over ? (
 					<div className="flex items-center justify-center gap-2" data-testid="compare">
