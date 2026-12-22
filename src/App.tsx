@@ -273,7 +273,10 @@ export function App() {
 					<h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight sm:text-4xl">
 						<img src="./favicon.svg" alt="" className="size-9 sm:size-10" />
 						<span>
-							<span className="text-ens-blue">ENS</span>prite
+							<a href="https://explorer.ens.domains" target="_blank" rel="noreferrer" title="Open the ENS Explorer" className="text-ens-blue decoration-2 underline-offset-4 hover:underline">
+								ENS
+							</a>
+							prite
 						</span>
 					</h1>
 					{/* just the icon where that keeps the header on one line (on a phone it's two anyway) */}
