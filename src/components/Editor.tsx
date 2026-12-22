@@ -484,7 +484,7 @@ export function Editor({
 					<Button variant="outline" size="lg" className={LARGE} onClick={onResize} title="Another size">
 						<ScalingIcon /> Resize
 					</Button>
-					<Button variant="outline" size="lg" className={LARGE} onClick={onPalette} title="Another palette, fewer colors, dithering, brightness">
+					<Button variant="outline" size="lg" className={LARGE} disabled={empty} onClick={onPalette} title="Another palette, fewer colors, dithering, brightness">
 						<PaletteIcon /> Palette
 					</Button>
 					<Button variant="outline" size="lg" className={cn(LARGE, 'sm:ml-auto')} onClick={() => file.current!.click()} title={`An image. Or paste (${PASTE}) or drop one anywhere`}>

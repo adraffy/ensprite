@@ -349,20 +349,22 @@ export function App() {
 						}}
 						onWrite={(to) => void write(to)}
 					/>
-					<Prices
-						make={make}
-						size={source ? importSize : (resizing?.size ?? bitmap.size)}
-						colors={source ? importColors : (resizing?.colors ?? inks)}
-						action={action}
-						fees={fees}
-						unit={unit}
-						onPick={(size, colors) => {
-							if (source) {
-								setImportSize(size);
-								setImportColors(colors);
-							} else setResizing({ ...(resizing ?? unchanged), size, colors: Math.min(colors, paletteOf(look.palette)?.length ?? inks) });
-						}}
-					/>
+					{!empty && (
+						<Prices
+							make={make}
+							size={source ? importSize : (resizing?.size ?? bitmap.size)}
+							colors={source ? importColors : (resizing?.colors ?? inks)}
+							action={action}
+							fees={fees}
+							unit={unit}
+							onPick={(size, colors) => {
+								if (source) {
+									setImportSize(size);
+									setImportColors(colors);
+								} else setResizing({ ...(resizing ?? unchanged), size, colors: Math.min(colors, paletteOf(look.palette)?.length ?? inks) });
+							}}
+						/>
+					)}
 					{contract && <OwnedTokens owned={owned} chainId={chain.id} contract={contract} account={account} selected={target} onOpen={(t) => open(t, chain.id)} />}
 					{contract && <FindToken key={chain.id} client={client} contract={contract} account={account} onOpen={(t) => open(t, chain.id)} />}
 				</div>
