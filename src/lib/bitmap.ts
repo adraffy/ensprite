@@ -127,6 +127,8 @@ export const shift = (b: Bitmap, dx: number, dy: number) =>
 
 export const recolor = (b: Bitmap, from: number, to: number): Bitmap => ({ ...b, pixels: b.pixels.map((c) => (c === from ? to : c)) });
 
+export const same = (a: Bitmap, b: Bitmap) => a === b || (a.size === b.size && a.pixels.every((c, i) => c === b.pixels[i]));
+
 /** color a line of pixels (a fast stroke skips some between two events) */
 export function line(b: Bitmap, x0: number, y0: number, x1: number, y1: number, color: number): Bitmap {
 	const pixels = b.pixels.slice();

@@ -1,7 +1,7 @@
 // The image being edited, with undo. It's kept in localStorage, so a reload doesn't lose a drawing.
 
 import { useCallback, useEffect, useState } from 'react';
-import { type Bitmap, blank } from './bitmap';
+import { type Bitmap, blank, same } from './bitmap';
 
 const KEY = 'ensprite.draft';
 const HISTORY = 200;
@@ -18,7 +18,8 @@ type State = { past: Bitmap[]; now: Bitmap; future: Bitmap[] };
 
 export type Editor = {
 	bitmap: Bitmap;
-	set: (next: Bitmap | ((now: Bitmap) => Bitmap)) => void;
+	/** `since`: if the last change was made to this one, replace that change (a color being dragged is one undo step) */
+	set: (next: Bitmap | ((now: Bitmap) => Bitmap), since?: Bitmap) => void;
 	undo?: () => void;
 	redo?: () => void;
 };
@@ -31,10 +32,11 @@ export function useEditor(): Editor {
 			localStorage.setItem(KEY, JSON.stringify(now));
 		} catch {}
 	}, [now]);
-	const set = useCallback((next: Bitmap | ((now: Bitmap) => Bitmap)) => {
+	const set = useCallback((next: Bitmap | ((now: Bitmap) => Bitmap), since?: Bitmap) => {
 		setState((s) => {
 			const now = typeof next === 'function' ? next(s.now) : next;
-			if (now === s.now || (now.size === s.now.size && now.pixels.every((c, i) => c === s.now.pixels[i]))) return s;
+			if (same(now, s.now)) return s;
+			if (since && s.past.at(-1) === since) return same(now, since) ? { past: s.past.slice(0, -1), now: since, future: [] } : { ...s, now, future: [] };
 			return { past: [...s.past.slice(-HISTORY), s.now], now, future: [] };
 		});
 	}, []);

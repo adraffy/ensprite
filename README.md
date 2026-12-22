@@ -20,7 +20,7 @@ For apps to show it, the address the name resolves to must own the sprite. Whoev
 
 ## Website Editor
 
-- **Draw**: pencil, eraser, fill (with transparent too, to remove a background), color picker; flip, rotate, trim to the art; undo and redo.
+- **Draw**: pencil, eraser, fill (with transparent too, to remove a background), color picker; recolor: change one color everywhere; flip, rotate, trim to the art; undo and redo.
 - **Resize**: see it at another size or in fewer colors, before and after, then apply it.
 - **Palette**: change its colors to those of a palette like PICO-8 or Game Boy, or fewer of its own; dither; brightness, contrast and saturation.
 - **Import**: paste, drop or upload any image. Crop or trim it, pick a size, and change its colors the same way, with a live preview.

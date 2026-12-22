@@ -16,7 +16,7 @@ export function Choice<T extends string | number>({
 	options: readonly (readonly [value: T, text: ReactNode, title?: string])[];
 	onChange: (value: T) => void;
 	disabled?: boolean;
-	/** `large`: for icons; `small`: as high as a small button */
+	/** `large`: for icons, as wide as `--tool`; `small`: as high as a small button */
 	look?: 'small' | 'normal' | 'large';
 }) {
 	return (
@@ -34,7 +34,7 @@ export function Choice<T extends string | number>({
 						'inline-flex items-center justify-center gap-1 font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50',
 						look === 'small' ? 'h-6 rounded-[5px] px-1.5 text-xs' : 'rounded-md text-[0.8rem]',
 						look === 'normal' && 'h-6.5 px-2 [&_svg]:size-3.5',
-						look === 'large' && 'relative size-10 [&_svg]:size-5.5',
+						look === 'large' && 'relative h-9 w-(--tool,2.25rem) pointer-coarse:h-10 @min-[36rem]:h-10 [&_svg]:size-5 @min-[36rem]:[&_svg]:size-5.5',
 						v === value ? 'bg-ens-blue text-white' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
 					)}
 				>

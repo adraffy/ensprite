@@ -1,7 +1,8 @@
 // The pixel editor: draw, fill, pick; colors; size.
 
-import { Fragment, type PointerEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentProps, type ComponentType, Fragment, type PointerEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+	EllipsisIcon,
 	EraserIcon,
 	FlipHorizontal2Icon,
 	FlipVertical2Icon,
@@ -18,6 +19,7 @@ import {
 	Trash2Icon,
 	Undo2Icon,
 } from 'lucide-react';
+import { DropdownMenu, Popover } from 'radix-ui';
 import { Choice } from '@/components/Choice';
 import { ExportMenu } from '@/components/ExportMenu';
 import { BitmapCanvas, CHECKER } from '@/components/Pixels';
@@ -71,9 +73,20 @@ const RotateIcon = () => (
 	</svg>
 );
 
+/** this color becomes another */
+const RecolorIcon = ({ color }: { color: number }) => (
+	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+		<rect x="3" y="3" width="9" height="9" rx="2" fill={color === CLEAR ? 'none' : toHex(color)} />
+		<rect x="12" y="15" width="9" height="6" rx="2" />
+		<path d="M16 5h.5A2.5 2.5 0 0 1 19 7.5V11" />
+		<path d="m16.5 9 2.5 2.5L21.5 9" />
+	</svg>
+);
+
 const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const UNDO = IS_MAC ? '⌘Z' : 'Ctrl Z';
 const REDO = IS_MAC ? '⇧⌘Z' : 'Ctrl Y';
+const PASTE = IS_MAC ? '⌘V' : 'Ctrl V';
 
 /** a tool's shortcut, in its button's corner (not on touch screens: no keyboard) */
 const Key = ({ children }: { children: string }) => (
@@ -86,22 +99,17 @@ const Key = ({ children }: { children: string }) => (
 function IconButton({
 	title,
 	shortcut,
-	onClick,
-	disabled,
 	className,
 	children,
-}: {
+	...props
+}: Omit<ComponentProps<typeof Button>, 'title'> & {
 	title: string;
 	/** in the tooltip */
 	shortcut?: string;
-	onClick?: () => void;
-	disabled?: boolean;
-	className?: string;
-	children: ReactNode;
 }) {
 	const label = shortcut ? `${title} (${shortcut})` : title;
 	return (
-		<Button variant="ghost" size="icon" title={label} aria-label={title} disabled={disabled} onClick={onClick} className={cn('relative size-10 rounded-md text-muted-foreground hover:text-foreground [&_svg]:size-5.5!', className)}>
+		<Button variant="ghost" size="icon" title={label} aria-label={title} {...props} className={cn('relative h-9 w-(--tool) rounded-md text-muted-foreground transition-colors hover:text-foreground pointer-coarse:h-10 @min-[36rem]:h-10 [&_svg]:size-5! @min-[36rem]:[&_svg]:size-5.5!', className)}>
 			{children}
 		</Button>
 	);
@@ -138,21 +146,118 @@ function CurrentColor({ value, onChange }: { value: number; onChange: (color: nu
 		<label
 			title={title}
 			style={value === CLEAR ? undefined : { background: toHex(value) }}
-			className={cn('relative size-10 cursor-pointer rounded-lg border-2 border-background ring-1 ring-input hover:ring-ens-blue has-focus-visible:ring-3 has-focus-visible:ring-ring/50', value === CLEAR && CHECKER)}
+			className={cn('relative size-9 shrink-0 cursor-pointer @min-[36rem]:size-10 rounded-lg border-2 border-background ring-1 ring-input hover:ring-ens-blue has-focus-visible:ring-3 has-focus-visible:ring-ring/50', value === CLEAR && CHECKER)}
 		>
 			<input type="color" aria-label={title} value={value === CLEAR ? '#000000' : toHex(value)} onChange={(e) => onChange(fromHex(e.target.value))} className="absolute inset-0 size-full cursor-pointer opacity-0" />
 		</label>
 	);
 }
 
-/** a color input that looks like a button */
-function ColorButton({ value, title, onChange, children }: { value: number; title: string; onChange: (color: number) => void; children: ReactNode }) {
+/** change a color everywhere in the image: to one of the swatches, or any other */
+function Recolor({ bitmap, set, color, onColor, inks }: { bitmap: Bitmap; set: EditorState['set']; color: number; onColor: (color: number) => void; inks: number[] }) {
+	/** while it's open: the image as it was, the color to change, and to what. What's picked is always done to that image,
+	 * so it's one undo step, and dragging past another of its colors doesn't join the two */
+	const [state, setState] = useState<{ base: Bitmap; inks: number[]; from: number; to: number }>();
+	const change = (to: number) => {
+		const { base, from } = state!;
+		set(recolor(base, from, to), base);
+		onColor(to === CLEAR ? from : to);
+		setState({ ...state!, to });
+	};
+	const swatch = (c: number) => (
+		<Swatch
+			key={c}
+			color={c}
+			selected={c === state!.to}
+			onClick={() => {
+				change(c);
+				setState(undefined);
+			}}
+		/>
+	);
+	// (modal: a click beside it closes it, and doesn't draw)
 	return (
-		<label title={title} className="relative flex h-6 cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-1.5 text-xs font-medium hover:bg-muted dark:bg-input/30 dark:hover:bg-input/50">
-			<span className={cn('size-3.5 rounded-sm border border-black/20 dark:border-white/20', value === CLEAR && CHECKER)} style={value === CLEAR ? undefined : { background: toHex(value) }} />
-			{children}
-			<input type="color" aria-label={title} value={value === CLEAR ? '#000000' : toHex(value)} onChange={(e) => onChange(fromHex(e.target.value))} className="absolute inset-0 size-full cursor-pointer opacity-0" />
-		</label>
+		<Popover.Root modal open={!!state} onOpenChange={(open) => setState(open ? { base: bitmap, inks, from: color, to: color } : undefined)}>
+			<Popover.Trigger asChild>
+				<IconButton title="Recolor: change this color everywhere in the image" disabled={!inks.includes(color)} className="w-7 aria-expanded:bg-muted aria-expanded:text-foreground">
+					<RecolorIcon color={color} />
+				</IconButton>
+			</Popover.Trigger>
+			<Popover.Portal>
+				{state && (
+					<Popover.Content
+						align="start"
+						sideOffset={4}
+						collisionPadding={8}
+						aria-label="Recolor"
+						className="z-50 grid max-h-(--radix-popover-content-available-height) gap-2 overflow-y-auto rounded-lg bg-popover p-2.5 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none"
+					>
+						<div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+							Change <ColorDot color={state.from} /> everywhere to
+						</div>
+						{state.inks.length > 1 && (
+							<>
+								<div className={SWATCHES} role="group" aria-label="To another color of the image">
+									{state.inks.filter((c) => c !== state.from).map(swatch)}
+								</div>
+								<MoreColors />
+							</>
+						)}
+						<div className={SWATCHES} role="group" aria-label="To a new color">
+							{PICO8.filter((c) => !state.inks.includes(c)).map(swatch)}
+							{swatch(CLEAR)}
+						</div>
+						<label className="relative flex h-7 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-input bg-background text-xs font-medium hover:bg-muted has-focus-visible:ring-3 has-focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50">
+							<PaletteIcon className="size-3.5" /> Other color…
+							<input type="color" aria-label="Other color" value={toHex(state.to)} onChange={(e) => change(fromHex(e.target.value))} className="absolute inset-0 size-full cursor-pointer opacity-0" />
+						</label>
+					</Popover.Content>
+				)}
+			</Popover.Portal>
+		</Popover.Root>
+	);
+}
+
+const SWATCHES = 'grid grid-cols-[repeat(8,auto)] justify-start gap-1.5';
+
+const ColorDot = ({ color }: { color: number }) => <span className="size-3.5 rounded-sm border border-black/20 dark:border-white/20" style={{ background: toHex(color) }} />;
+
+const MoreColors = () => (
+	<div className="flex items-center gap-2 text-xs leading-none text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">more colors</div>
+);
+
+const TRANSFORMS: [title: string, Icon: ComponentType, change: (bitmap: Bitmap) => Bitmap][] = [
+	// (lucide names these by the mirror's direction, not the flip's)
+	['Flip horizontally', FlipVertical2Icon, flipX],
+	['Flip vertically', FlipHorizontal2Icon, flipY],
+	['Rotate clockwise', RotateIcon, rotate],
+	['Trim: crop to the art and center it', CropIcon, trim],
+];
+
+/** the same, where there's no room for them */
+function TransformMenu({ bitmap, set, className }: { bitmap: Bitmap; set: EditorState['set']; className?: string }) {
+	return (
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger asChild>
+				<IconButton title="Flip, rotate, trim" className={cn('aria-expanded:bg-muted aria-expanded:text-foreground', className)}>
+					<EllipsisIcon />
+				</IconButton>
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Portal>
+				<DropdownMenu.Content align="end" sideOffset={4} collisionPadding={8} className="z-50 rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10">
+					{TRANSFORMS.map(([title, Icon, change]) => (
+						<DropdownMenu.Item
+							key={title}
+							onSelect={() => set(change(bitmap))}
+							className="flex cursor-default items-center gap-2.5 rounded-md px-2 py-2 text-sm outline-none select-none focus:bg-accent [&>svg]:size-5 [&>svg]:shrink-0 [&>svg]:text-muted-foreground"
+						>
+							<Icon />
+							{title}
+						</DropdownMenu.Item>
+					))}
+				</DropdownMenu.Content>
+			</DropdownMenu.Portal>
+		</DropdownMenu.Root>
 	);
 }
 
@@ -212,7 +317,7 @@ export function Editor({
 	useEffect(() => {
 		if (hidden) return;
 		const onKey = (e: KeyboardEvent) => {
-			if ((e.target as HTMLElement).closest('input:not([type=range]), textarea, [role=dialog], [role=listbox]')) return;
+			if ((e.target as HTMLElement).closest('input:not([type=range], [type=color]), textarea, [role=dialog], [role=listbox]')) return;
 			const key = e.key.toLowerCase();
 			if (e.metaKey || e.ctrlKey) {
 				if (key === 'z') {
@@ -240,6 +345,7 @@ export function Editor({
 		if (c !== undefined) choose(c);
 	};
 	const ink = tool === 'eraser' || (tool === 'fill' && clear) ? CLEAR : color;
+	const current = tool === 'fill' ? ink : color;
 
 	const swatch = (c: number) => <Swatch key={c} color={c} selected={c === ink} onClick={() => choose(c)} />;
 
@@ -271,51 +377,52 @@ export function Editor({
 	return (
 		<Panel title="Editor" icon={<PencilIcon />} className={hidden ? 'hidden' : undefined}>
 			<div className="grid gap-3 px-3 pt-2 pb-3">
-				<div className="flex flex-wrap items-center gap-2">
-					<CurrentColor value={tool === 'fill' ? ink : color} onChange={choose} />
-					<Choice look="large" label="Tool" value={tool} options={TOOLS.map(
-							([t, icon, key, title]) =>
-								[
-									t,
-									<Fragment key={t}>
-										<ToolIcon tool={t} icon={icon} color={t === 'fill' && clear ? CLEAR : color} selected={t === tool} />
-										<Key>{key.toUpperCase()}</Key>
-									</Fragment>,
-									title,
-								] as const,
-						)} onChange={selectTool} />
-					<Group label="History">
-						<IconButton title="Undo" shortcut={UNDO} disabled={!undo} onClick={undo}>
-							<Undo2Icon />
+				{/* always one row: 11 buttons, or 8 and a menu on a phone, share what the colors, borders and gaps leave */}
+				<div className="@container">
+					<div className="flex items-center gap-1 [--tool:clamp(1.5rem,(100cqw_-_6rem)/8,2.25rem)] @min-[27rem]:[--tool:min((100cqw_-_6.5rem)/11,2.25rem)] @min-[33rem]:gap-2 @min-[36rem]:[--tool:2.5rem]">
+						<div className="flex items-center gap-1">
+							<CurrentColor value={current} onChange={choose} />
+							<Recolor bitmap={bitmap} set={set} color={current} onColor={setColor} inks={inks} />
+						</div>
+						<Choice look="large" label="Tool" value={tool} options={TOOLS.map(
+								([t, icon, key, title]) =>
+									[
+										t,
+										<Fragment key={t}>
+											<ToolIcon tool={t} icon={icon} color={t === 'fill' && clear ? CLEAR : color} selected={t === tool} />
+											<Key>{key.toUpperCase()}</Key>
+										</Fragment>,
+										title,
+									] as const,
+							)} onChange={selectTool} />
+						<Group label="History">
+							<IconButton title="Undo" shortcut={UNDO} disabled={!undo} onClick={undo}>
+								<Undo2Icon />
+							</IconButton>
+							<IconButton title="Redo" shortcut={REDO} disabled={!redo} onClick={redo}>
+								<Redo2Icon />
+							</IconButton>
+						</Group>
+						<div className="hidden @min-[27rem]:block">
+							<Group label="Transform">
+								{TRANSFORMS.map(([title, Icon, change]) => (
+									<IconButton key={title} title={title} onClick={() => set(change(bitmap))}>
+										<Icon />
+									</IconButton>
+								))}
+							</Group>
+						</div>
+						<TransformMenu bitmap={bitmap} set={set} className="@min-[27rem]:hidden" />
+						{/* away from the others, so it isn't hit by accident */}
+						<IconButton
+							title="Clear"
+							disabled={empty}
+							onClick={() => set(blank(size))}
+							className="ml-auto hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-950 dark:hover:text-red-400"
+						>
+							<Trash2Icon />
 						</IconButton>
-						<IconButton title="Redo" shortcut={REDO} disabled={!redo} onClick={redo}>
-							<Redo2Icon />
-						</IconButton>
-					</Group>
-					<Group label="Transform">
-						<IconButton title="Flip horizontally" onClick={() => set(flipX(bitmap))}>
-							{/* (lucide names these by the mirror's direction, not the flip's) */}
-							<FlipVertical2Icon />
-						</IconButton>
-						<IconButton title="Flip vertically" onClick={() => set(flipY(bitmap))}>
-							<FlipHorizontal2Icon />
-						</IconButton>
-						<IconButton title="Rotate clockwise" onClick={() => set(rotate(bitmap))}>
-							<RotateIcon />
-						</IconButton>
-						<IconButton title="Trim: crop to the art and center it" onClick={() => set(trim(bitmap))}>
-							<CropIcon />
-						</IconButton>
-					</Group>
-					{/* away from the others, so it isn't hit by accident */}
-					<IconButton
-						title="Clear"
-						disabled={empty}
-						onClick={() => set(blank(size))}
-						className="ml-auto hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-950 dark:hover:text-red-400"
-					>
-						<Trash2Icon />
-					</IconButton>
+					</div>
 				</div>
 
 				<div
@@ -334,6 +441,15 @@ export function Editor({
 							style={{ backgroundSize: `${100 / size}% ${100 / size}%` }}
 						/>
 					)}
+					{/* until something is drawn; pasting takes a keyboard */}
+					{empty && !draft && (
+						<div className="pointer-events-none absolute inset-0 grid place-items-center p-4">
+							<p className="rounded-lg bg-background/85 px-3 py-2 text-center text-sm text-muted-foreground">
+								Draw here, or <span className="pointer-coarse:hidden">paste an image ({PASTE})</span>
+								<span className="hidden pointer-coarse:inline">import an image</span>
+							</p>
+						</div>
+					)}
 					{hover && (
 						<div
 							className="pointer-events-none absolute border-2 border-white mix-blend-difference"
@@ -342,37 +458,21 @@ export function Editor({
 					)}
 				</div>
 
-				{/* close to the canvas, and its middle is the canvas's, whatever is beside it */}
-				<div className="-mt-2 grid min-h-6 grid-cols-[1fr_auto_1fr] items-center gap-2 *:first:justify-self-start">
-					<div>
-						{inks.includes(color) && (
-							<ColorButton
-								value={color}
-								title="Change this color everywhere in the image"
-								onChange={(c) => {
-									set(recolor(bitmap, color, c));
-									setColor(c);
-								}}
-							>
-								Recolor
-							</ColorButton>
-						)}
-					</div>
-					<div className="flex items-center gap-1.5">
-						<Button variant="ghost" size="icon-xs" title="Grid lines" aria-label="Grid lines" aria-pressed={grid} onClick={() => setGrid(!grid)} className={cn('[&_svg]:size-4!', grid ? 'bg-muted dark:bg-input/70' : 'text-muted-foreground')}>
-							<Grid3x3Icon />
-						</Button>
-						<span className="text-sm text-muted-foreground" title={`At most ${MAX_COLORS} colors, counting transparent`}>
-							{describeSize(size, inks.length)}
-						</span>
-					</div>
+				{/* close to the canvas: it's about it */}
+				<div className="-mt-2 flex items-center justify-center gap-1.5">
+					<Button variant="ghost" size="icon-xs" title="Grid lines" aria-label="Grid lines" aria-pressed={grid} onClick={() => setGrid(!grid)} className={cn('[&_svg]:size-4!', grid ? 'bg-muted dark:bg-input/70' : 'text-muted-foreground')}>
+						<Grid3x3Icon />
+					</Button>
+					<span className="text-sm text-muted-foreground" title={`At most ${MAX_COLORS} colors, counting transparent`}>
+						{describeSize(size, inks.length)}
+					</span>
 				</div>
 				{inks.length > 0 && (
 					<>
 						<div className="flex flex-wrap gap-1.5" role="group" aria-label="Colors in the image, most used first">
 							{inks.map(swatch)}
 						</div>
-						<div className="flex items-center gap-2 text-xs leading-none text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">more colors</div>
+						<MoreColors />
 					</>
 				)}
 				<div className="flex flex-wrap gap-1.5" role="group" aria-label="More colors">
@@ -387,8 +487,9 @@ export function Editor({
 					<Button variant="outline" size="lg" className={LARGE} onClick={onPalette} title="Another palette, fewer colors, dithering, brightness">
 						<PaletteIcon /> Palette
 					</Button>
-					<Button variant="outline" size="lg" className={cn(LARGE, 'sm:ml-auto')} onClick={() => file.current!.click()} title="An image. Or paste (⌘V) or drop one anywhere">
+					<Button variant="outline" size="lg" className={cn(LARGE, 'sm:ml-auto')} onClick={() => file.current!.click()} title={`An image. Or paste (${PASTE}) or drop one anywhere`}>
 						<ImageUpIcon /> Import
+						<span aria-hidden className="text-xs font-normal text-muted-foreground pointer-coarse:hidden">{PASTE}</span>
 					</Button>
 					<ExportMenu bitmap={bitmap} sprite={sprite} address={address} disabled={empty} className={LARGE} />
 					<input
