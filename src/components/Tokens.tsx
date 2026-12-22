@@ -2,7 +2,7 @@
 
 import { type ReactNode, useState } from 'react';
 import type { Address as AddressT } from 'viem';
-import { ExternalLinkIcon, ImagesIcon, SearchIcon } from 'lucide-react';
+import { DicesIcon, ExternalLinkIcon, ImagesIcon, SearchIcon } from 'lucide-react';
 import { Address } from '@/components/Address';
 import { CopyButton } from '@/components/CopyButton';
 import { CHECKER, SpriteImage } from '@/components/Pixels';
@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { describe } from '@/lib/codec';
-import { avatarString, type Client, findToken, isFindable, nftURL, type Token } from '@/lib/nft';
+import { avatarString, type Client, findToken, isFindable, nftURL, randomToken, type Token } from '@/lib/nft';
 import { errorMessage } from '@/lib/tx';
 import type { Owned } from '@/lib/useOwned';
 import { cn } from '@/lib/utils';
@@ -93,31 +93,32 @@ export function FindToken({ client, contract, account, onOpen }: { client: Clien
 	const [text, setText] = useState('');
 	const [found, setFound] = useState<Token>();
 	const [error, setError] = useState<string>();
-	const [busy, setBusy] = useState(false);
+	const [busy, setBusy] = useState<'find' | 'random'>();
 	const ready = isFindable(text) && !busy;
 
-	const find = async () => {
-		if (!ready) return;
-		setBusy(true);
+	const look = async (how: 'find' | 'random') => {
+		setBusy(how);
 		setError(undefined);
+		// (what's there isn't what was looked for)
+		if (how === 'random') setText('');
 		try {
-			setFound(await findToken(client, contract, text));
+			setFound(await (how === 'find' ? findToken(client, contract, text) : randomToken(client, contract, found?.id)));
 		} catch (err) {
 			setFound(undefined);
 			setError(errorMessage(err));
 		} finally {
-			setBusy(false);
+			setBusy(undefined);
 		}
 	};
 
 	return (
-		<Panel title="Find a sprite" icon={<SearchIcon />} tone="primary">
+		<Panel title="Find a Sprite" icon={<SearchIcon />} tone="primary">
 			<div className="grid gap-3 px-3 pt-2 pb-3">
 				<form
 					className="flex gap-2"
 					onSubmit={(e) => {
 						e.preventDefault();
-						void find();
+						if (ready) void look('find');
 					}}
 				>
 					<Input
@@ -132,7 +133,10 @@ export function FindToken({ client, contract, account, onOpen }: { client: Clien
 						className="bg-background"
 					/>
 					<Button type="submit" variant="outline" className="bg-background" disabled={!ready}>
-						{busy ? <Spinner /> : <SearchIcon />} Find
+						{busy === 'find' ? <Spinner /> : <SearchIcon />} Find
+					</Button>
+					<Button type="button" variant="outline" size="icon" className="bg-background" disabled={!!busy} onClick={() => void look('random')} title="A random sprite" aria-label="A random sprite">
+						{busy === 'random' ? <Spinner /> : <DicesIcon />}
 					</Button>
 				</form>
 				{error && <p className="text-center text-sm text-red-700 dark:text-red-400">{error}</p>}

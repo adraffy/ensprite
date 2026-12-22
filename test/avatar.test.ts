@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { mainnet, sepolia } from 'viem/chains';
-import { avatarSprite, avatarString, isFindable, linkTo, parseLink } from '../src/lib/nft';
+import { avatarSprite, avatarString, isFindable, linkTo, parseLink, randomId } from '../src/lib/nft';
 
 const HERE = '0x5FbDB2315678afecb367f032d93F642f64180aa3';
 const contracts = (chainId: number) => (chainId === mainnet.id || chainId === sepolia.id ? HERE : undefined);
@@ -25,6 +25,18 @@ test("a name's avatar: the sprite, or what it is instead", () => {
 test('what can be looked up', () => {
 	for (const yes of ['1', '#12', 'raffy.eth', 'a.b.c', '1.eth']) expect(isFindable(yes)).toBe(true);
 	for (const no of ['', '#', 'raffy', 'raffy.', '.eth', '0x12']) expect(isFindable(no)).toBe(false);
+});
+
+test('a random id: any of them, but not the same twice', () => {
+	const ids = (supply: bigint, last?: bigint) => [0, 0.2, 0.4, 0.6, 0.8, 0.999].map((r) => Number(randomId(supply, last, r)));
+	expect(ids(6n)).toEqual([1, 2, 3, 4, 5, 6]);
+	expect(new Set(ids(4n, 1n))).toEqual(new Set([2, 3, 4]));
+	expect(new Set(ids(4n, 3n))).toEqual(new Set([1, 2, 4]));
+	expect(new Set(ids(4n, 4n))).toEqual(new Set([1, 2, 3]));
+	expect(new Set(ids(2n, 2n))).toEqual(new Set([1]));
+	expect(new Set(ids(1n, 1n))).toEqual(new Set([1]));
+	// from another chain, with more
+	expect(ids(6n, 9n)).toEqual([1, 2, 3, 4, 5, 6]);
 });
 
 test('links', () => {

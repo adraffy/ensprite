@@ -149,6 +149,20 @@ export async function findToken(client: Client, address: Address, text: string):
 	}
 }
 
+/** one of the ids 1 to `supply`, but not `last` unless it's the only one; `random` is from 0 up to 1 */
+export function randomId(supply: bigint, last?: bigint, random = Math.random()): bigint {
+	const others = last && last <= supply && supply > 1n;
+	const id = BigInt(Math.floor(random * Number(others ? supply - 1n : supply))) + 1n;
+	return others && id >= last ? id + 1n : id;
+}
+
+/** any sprite, another one than `last` */
+export async function randomToken(client: Client, address: Address, last?: bigint): Promise<Token> {
+	const supply = await client.readContract({ address, abi: ABI, functionName: 'totalSupply' });
+	if (!supply) throw new Error('There are no sprites yet');
+	return readToken(client, address, randomId(supply, last));
+}
+
 /** a link to a sprite, after the site's address: `#1` on mainnet, `#sepolia/1` elsewhere */
 export const linkTo = (chainId: number, id: bigint) =>
 	chainId === mainnet.id ? `#${id}` : `#${CHAINS.find((c) => c.id === chainId)?.name.toLowerCase() ?? chainId}/${id}`;
