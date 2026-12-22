@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { toHex, fromRGB } from '../src/lib/bitmap';
 import { encode, MAX_COLORS } from '../src/lib/codec';
+import { PALETTE_GROUPS, type PaletteKey, PALETTES } from '../src/lib/palettes';
 import { type Dither, quantize, type QuantizeOptions, type RGB, toLab } from '../src/lib/quantize';
 
 const OPTIONS: QuantizeOptions = { colors: 16, dither: 'none', strength: 1, alphaCutoff: 128 };
@@ -35,4 +36,26 @@ test('never more than can be stored, with transparency', () => {
 	expect(sprite.palette[0]).toBeNull();
 	expect(sprite.palette.length).toBeLessThanOrEqual(MAX_COLORS);
 	encode(sprite);
+});
+
+test('some of a set palette: only its colors, the ones that matter', () => {
+	// red, a bit of blue, and shades of green
+	const rgba = image(16, (x, y) => (y < 8 ? [250, 5, 5, 255] : y < 10 ? [5, 5, 250, 255] : [0, 120 + x * 8, 0, 255]));
+	const palette: RGB[] = [[255, 0, 0], [0, 0, 255], [0, 128, 0], [0, 160, 0], [0, 192, 0], [0, 224, 0], [255, 255, 255]];
+	const at = (colors: number) => quantize(rgba, 16, { ...OPTIONS, colors, palette }).palette.map((c) => c!.join());
+	expect(at(7)).toHaveLength(6);
+	const three = at(3);
+	expect(three).toHaveLength(3);
+	for (const c of three) expect(palette.map(String)).toContain(c);
+	expect(three).toContain('255,0,0');
+	expect(three).toContain('0,0,255');
+});
+
+test('palettes: listed once, and small enough to store with transparency', () => {
+	expect(PALETTE_GROUPS.flatMap(([, keys]) => keys).sort()).toEqual((Object.keys(PALETTES) as PaletteKey[]).sort());
+	for (const { name, colors } of Object.values(PALETTES)) {
+		expect([name, new Set(colors).size]).toEqual([name, colors.length]);
+		expect(colors.length).toBeLessThan(MAX_COLORS);
+		expect(colors.every((c) => c >= 0 && c <= 0xffffff)).toBe(true);
+	}
 });

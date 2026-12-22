@@ -6,7 +6,7 @@ export type RGB = [r: number, g: number, b: number];
 export type Dither = 'none' | 'floyd' | 'atkinson' | 'bayer';
 
 export type QuantizeOptions = {
-	/** most colors to use, not counting transparent (ignored with a fixed `palette`) */
+	/** most colors to use, not counting transparent */
 	colors: number;
 	dither: Dither;
 	/** 0..1 */
@@ -65,13 +65,19 @@ function nearest(p: Lab, labs: Lab[]): number {
 	return best;
 }
 
-/** k-means in OKLab, seeded with the farthest colors first (so a small, distinct accent keeps its own color) */
-function buildPalette(points: Map<number, number>, k: number): RGB[] {
-	const colors = [...points].map(([c, n]) => ({ c, n, lab: toLab(c >> 16, (c >> 8) & 255, c & 255) }));
-	if (colors.length <= k) return colors.sort((a, b) => b.n - a.n).map(({ c }) => [c >> 16, (c >> 8) & 255, c & 255]);
-	colors.sort((a, b) => b.n - a.n || a.c - b.c);
-	const seeds: Lab[] = [colors[0].lab];
-	const gap = colors.map((x) => dist(x.lab, seeds[0]));
+/** a color (0xRRGGBB) and how many pixels have it */
+type Use = { c: number; n: number; lab: Lab };
+
+const unpack = (c: number): RGB => [c >> 16, (c >> 8) & 255, c & 255];
+
+/** all of them, most used first */
+const usesOf = (points: Map<number, number>): Use[] =>
+	[...points].map(([c, n]) => ({ c, n, lab: toLab(...unpack(c)) })).sort((a, b) => b.n - a.n || a.c - b.c);
+
+/** `k` of the colors: the most used, then those farthest from the ones chosen (so a small, distinct accent is kept) */
+function choose(colors: Use[], k: number): Use[] {
+	const seeds = [colors[0]];
+	const gap = colors.map((x) => dist(x.lab, seeds[0].lab));
 	while (seeds.length < k) {
 		let best = 0;
 		let max = -1;
@@ -82,10 +88,17 @@ function buildPalette(points: Map<number, number>, k: number): RGB[] {
 				best = i;
 			}
 		}
-		seeds.push(colors[best].lab);
+		seeds.push(colors[best]);
 		for (let i = 0; i < colors.length; i++) gap[i] = Math.min(gap[i], dist(colors[i].lab, colors[best].lab));
 	}
-	let labs = seeds;
+	return seeds;
+}
+
+/** k-means in OKLab */
+function buildPalette(points: Map<number, number>, k: number): RGB[] {
+	const colors = usesOf(points);
+	if (colors.length <= k) return colors.map(({ c }) => unpack(c));
+	let labs = choose(colors, k).map((x) => x.lab);
 	for (let round = 0; round < 12; round++) {
 		const sum = labs.map(() => [0, 0, 0, 0]);
 		for (const { lab, n } of colors) {
@@ -152,6 +165,7 @@ export function quantize(rgba: ArrayLike<number>, size: number, options: Quantiz
 	const count = size * size;
 	const solid = Array.from({ length: count }, (_, i) => rgba[i * 4 + 3] >= alphaCutoff);
 	const transparent = solid.includes(false);
+	const most = Math.max(1, Math.min(options.colors, MAX_COLORS - +transparent));
 	let palette: RGB[];
 	if (options.palette?.length) {
 		palette = options.palette;
@@ -162,7 +176,7 @@ export function quantize(rgba: ArrayLike<number>, size: number, options: Quantiz
 			const c = (rgba[i * 4] << 16) | (rgba[i * 4 + 1] << 8) | rgba[i * 4 + 2];
 			points.set(c, (points.get(c) ?? 0) + 1);
 		}
-		palette = points.size ? buildPalette(points, Math.max(1, Math.min(options.colors, MAX_COLORS - +transparent))) : [];
+		palette = points.size ? buildPalette(points, most) : [];
 	}
 	const labs = palette.map((c) => toLab(...c));
 	const pixels = new Array<number>(count).fill(-1);
@@ -187,7 +201,15 @@ export function quantize(rgba: ArrayLike<number>, size: number, options: Quantiz
 			}
 		}
 	}
-	return compact({ size, palette: transparent ? [null, ...palette] : palette, pixels: pixels.map((p) => p + (transparent ? 1 : 0)) });
+	const sprite = compact({ size, palette: transparent ? [null, ...palette] : palette, pixels: pixels.map((p) => p + (transparent ? 1 : 0)) });
+	if (sprite.palette.length - +transparent <= most) return sprite;
+	// too many of a set palette's: again with the ones that matter most
+	const uses = new Map<number, number>();
+	for (const p of sprite.pixels) {
+		const c = sprite.palette[p];
+		if (c) uses.set((c[0] << 16) | (c[1] << 8) | c[2], (uses.get((c[0] << 16) | (c[1] << 8) | c[2]) ?? 0) + 1);
+	}
+	return quantize(rgba, size, { ...options, palette: choose(usesOf(uses), most).map(({ c }) => unpack(c)) });
 }
 
 /** drop unused and duplicate colors, transparent first, then most used first */

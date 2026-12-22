@@ -7,7 +7,7 @@ import { CoinsIcon } from 'lucide-react';
 import type { Make } from '@/components/Importer';
 import { Panel } from '@/components/Row';
 import { SIZES } from '@/lib/bitmap';
-import { describeSize, encodedLength, MAX_COLORS, MAX_SIZE } from '@/lib/codec';
+import { describeSize, encodedLength, MAX_COLORS } from '@/lib/codec';
 import { type Action, gasFor } from '@/lib/gas';
 import { largestRect, type Rect, regionsOf } from '@/lib/regions';
 import { type CostUnit, type Fees, formatCost, formatGwei, knownUnit } from '@/lib/useFees';
@@ -35,9 +35,7 @@ async function measure(make: Make, stopped: () => boolean): Promise<Grid | undef
 		most.push(await at(size, MAX_COLORS));
 	}
 	const last = most.some((c) => c.full) ? MAX_COLORS : Math.max(1, ...most.map((c) => c.colors));
-	// nor would fewer, if an import's palette is set
-	const fixed = last > 2 && (await at(MAX_SIZE, 2)).colors > 2;
-	const columns = [...(fixed ? [] : COLORS.filter((c) => c < last)), last];
+	const columns = [...COLORS.filter((c) => c < last), last];
 	const cells: Cell[] = [];
 	for (const [i, size] of SIZES.entries()) {
 		for (const colors of columns) {

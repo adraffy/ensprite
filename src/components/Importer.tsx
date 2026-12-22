@@ -1,23 +1,19 @@
 // An image → pixel art: crop it, pick a size, reduce its colors, dither; the result follows every change.
 
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { CropIcon, ImageUpIcon, PencilIcon, XIcon } from 'lucide-react';
-import { Choice, Option, Slider } from '@/components/Choice';
+import { Choice, Option } from '@/components/Choice';
 import { Cropper } from '@/components/Cropper';
+import { LookOptions } from '@/components/LookOptions';
 import { CHECKER, SpriteImage } from '@/components/Pixels';
 import { Panel } from '@/components/Row';
 import { Button } from '@/components/ui/button';
 import { type Bitmap, CLEAR, fromHex, fromSprite, inksOf, SIZES, toHex, toRGB } from '@/lib/bitmap';
 import { describe, MAX_COLORS, type Sprite } from '@/lib/codec';
-import { type Adjust, adjust, centerCrop, type Crop, fitCrop, sample, type Sampling, type Source, trimSource, zoomCrop } from '@/lib/image';
-import { PALETTES } from '@/lib/palettes';
-import { type Dither, quantize } from '@/lib/quantize';
+import { adjust, centerCrop, type Crop, fitCrop, sample, type Sampling, type Source, trimSource, zoomCrop } from '@/lib/image';
+import { type Look, type PaletteChoice, paletteOf, PLAIN } from '@/lib/look';
+import { quantize } from '@/lib/quantize';
 import { cn } from '@/lib/utils';
-
-type PaletteKey = 'auto' | 'editor' | keyof typeof PALETTES;
-
-const UNADJUSTED: Adjust = { brightness: 0, contrast: 0, saturation: 0 };
-const percent = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}%`;
 
 /** makes the sprite at a size and number of colors, for the price table */
 export type Make = (size: number, colors: number) => Sprite;
@@ -52,15 +48,12 @@ export function Importer({
 		setCrop(crop(source));
 	};
 	const [sampling, setSampling] = useState<Sampling>('average');
-	const [dither, setDither] = useState<Dither>('none');
-	const [strength, setStrength] = useState(0.8);
-	const [paletteKey, setPaletteKey] = useState<PaletteKey>('auto');
+	const [look, setLook] = useState(PLAIN);
 	const [background, setBackground] = useState(CLEAR);
-	const [adjusted, setAdjusted] = useState(UNADJUSTED);
+	const inks = useMemo(() => inksOf(current), [current]);
 
-	const make = useMemo<Make>(() => {
-		const palette =
-			paletteKey === 'auto' ? undefined : (paletteKey === 'editor' ? inksOf(current) : PALETTES[paletteKey].colors).map(toRGB);
+	const makeWith = useCallback(({ palette: choice, dither, strength, adjust: adjusted }: Look): Make => {
+		const palette = paletteOf(choice, inks);
 		return (size, colors) => {
 			const rgba = adjust(sample(source, crop, size, sampling), adjusted);
 			if (background !== CLEAR) {
@@ -73,16 +66,13 @@ export function Importer({
 			}
 			return quantize(rgba, size, { colors, dither, strength, alphaCutoff: 128, palette });
 		};
-	}, [source, crop, sampling, dither, strength, paletteKey, background, adjusted, current]);
+	}, [source, crop, sampling, background, inks]);
+	const make = useMemo(() => makeWith(look), [makeWith, look]);
+	const preview = useCallback((palette: PaletteChoice, colors: number) => makeWith({ ...look, palette })(size, colors), [makeWith, look, size]);
 	// dragging stays smooth: the result may lag a frame behind
 	const slow = useDeferredValue(make);
 	const sprite = useMemo(() => slow(size, colors), [slow, size, colors]);
 	useEffect(() => onMake(slow), [slow, onMake]);
-
-	const editorColors = inksOf(current).length;
-	const adjustment = (key: keyof Adjust, label: string) => (
-		<Slider label={label} value={adjusted[key]} min={-1} max={1} step={0.05} reset={0} format={percent} onChange={(v) => setAdjusted({ ...adjusted, [key]: v })} />
-	);
 
 	return (
 		<Panel title="Import" icon={<ImageUpIcon />} tone="texts">
@@ -127,68 +117,45 @@ export function Importer({
 					<Option label="Size">
 						<Choice label="Size" value={size} options={SIZES.map((n) => [n, String(n)] as const)} onChange={onSize} />
 					</Option>
-					<Option label="Palette">
-						<Choice<PaletteKey>
-							label="Palette"
-							value={paletteKey}
+				</div>
+				<LookOptions
+					look={look}
+					colors={colors}
+					most={MAX_COLORS}
+					usual={16}
+					editor={inks}
+					preview={preview}
+					onChange={(look, colors) => {
+						setLook(look);
+						onColors(colors);
+					}}
+				>
+					<Option label="Shrink">
+						<Choice<Sampling>
+							label="Shrink"
+							value={sampling}
 							options={[
-								['auto', 'Auto', "The image's own colors"],
-								...(editorColors > 1 ? [['editor', 'Editor', 'The colors in the editor'] as const] : []),
-								...Object.entries(PALETTES).map(([k, p]) => [k as PaletteKey, p.name] as const),
+								['average', 'Smooth', 'Each pixel is the average of its area: for photos'],
+								['nearest', 'Exact', 'Each pixel is one of the image’s: for enlarged pixel art'],
 							]}
-							onChange={setPaletteKey}
+							onChange={setSampling}
 						/>
 					</Option>
-					<Option label="Dither">
-						<Choice<Dither>
-							label="Dither"
-							value={dither}
+					<Option label="Background">
+						<Choice
+							label="Background"
+							value={background === CLEAR ? 'clear' : 'color'}
 							options={[
-								['none', 'None'],
-								['floyd', 'Floyd', 'Floyd–Steinberg: smooth'],
-								['atkinson', 'Atkinson', 'Lighter, more contrast'],
-								['bayer', 'Bayer', 'A regular pattern'],
+								['clear', 'Clear', 'Transparent'],
+								['color', 'Color'],
 							]}
-							onChange={setDither}
+							onChange={(v) => setBackground(v === 'clear' ? CLEAR : 0xffffff)}
 						/>
+						{background !== CLEAR && (
+							<input type="color" aria-label="Background color" value={toHex(background)} onChange={(e) => setBackground(fromHex(e.target.value))} className="h-7 w-10 rounded border bg-transparent" />
+						)}
 					</Option>
-				</div>
-				<div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-					<div className="grid content-start gap-2">
-						{paletteKey === 'auto' && <Slider label="Colors" value={colors} min={2} max={MAX_COLORS} reset={16} onChange={onColors} />}
-						{dither !== 'none' && <Slider label="Strength" value={strength} min={0} max={1} step={0.05} reset={0.8} format={(v) => `${Math.round(v * 100)}%`} onChange={setStrength} />}
-						<Option label="Shrink">
-							<Choice<Sampling>
-								label="Shrink"
-								value={sampling}
-								options={[
-									['average', 'Smooth', 'Each pixel is the average of its area: for photos'],
-									['nearest', 'Exact', 'Each pixel is one of the image’s: for enlarged pixel art'],
-								]}
-								onChange={setSampling}
-							/>
-						</Option>
-						<Option label="Background">
-							<Choice
-								label="Background"
-								value={background === CLEAR ? 'clear' : 'color'}
-								options={[
-									['clear', 'Clear', 'Transparent'],
-									['color', 'Color'],
-								]}
-								onChange={(v) => setBackground(v === 'clear' ? CLEAR : 0xffffff)}
-							/>
-							{background !== CLEAR && (
-								<input type="color" aria-label="Background color" value={toHex(background)} onChange={(e) => setBackground(fromHex(e.target.value))} className="h-7 w-10 rounded border bg-transparent" />
-							)}
-						</Option>
-					</div>
-					<div className="grid content-start gap-2">
-						{adjustment('brightness', 'Brightness')}
-						{adjustment('contrast', 'Contrast')}
-						{adjustment('saturation', 'Saturation')}
-					</div>
-				</div>
+				</LookOptions>
 
 				<div className="flex flex-wrap justify-end gap-2">
 					<Button variant="outline" onClick={onCancel}>

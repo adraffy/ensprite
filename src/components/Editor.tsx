@@ -1,6 +1,6 @@
 // The pixel editor: draw, fill, pick; colors; size.
 
-import { Fragment, type PointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, type PointerEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
 	EraserIcon,
 	FlipHorizontal2Icon,
@@ -10,6 +10,7 @@ import {
 	ImageUpIcon,
 	type LucideIcon,
 	PaintBucketIcon,
+	PaletteIcon,
 	PencilIcon,
 	PipetteIcon,
 	Redo2Icon,
@@ -18,11 +19,12 @@ import {
 	Undo2Icon,
 } from 'lucide-react';
 import { Choice } from '@/components/Choice';
+import { ExportMenu } from '@/components/ExportMenu';
 import { BitmapCanvas, CHECKER } from '@/components/Pixels';
 import { Panel } from '@/components/Row';
 import { Button } from '@/components/ui/button';
 import { type Bitmap, blank, CLEAR, fill, flipX, flipY, fromHex, inksOf, line, recolor, rotate, toHex, trim } from '@/lib/bitmap';
-import { describeSize, MAX_COLORS } from '@/lib/codec';
+import { describeSize, MAX_COLORS, type Sprite } from '@/lib/codec';
 import { PICO8 } from '@/lib/palettes';
 import type { Editor as EditorState } from '@/lib/useEditor';
 import { cn } from '@/lib/utils';
@@ -32,7 +34,7 @@ type Tool = 'pencil' | 'eraser' | 'fill' | 'pick';
 const TOOLS: [tool: Tool, icon: LucideIcon, key: string, title: string][] = [
 	['pencil', PencilIcon, 'b', 'Draw (B)'],
 	['eraser', EraserIcon, 'e', 'Erase (E)'],
-	['fill', PaintBucketIcon, 'g', 'Fill (G)'],
+	['fill', PaintBucketIcon, 'g', 'Fill (G), hold Shift: that color everywhere'],
 	['pick', PipetteIcon, 'i', 'Pick a color (I, or hold Alt)'],
 ];
 
@@ -140,22 +142,35 @@ function ColorButton({ value, title, onChange, children }: { value: number; titl
 	);
 }
 
+/** the buttons at the bottom: as high as the paint tools */
+const LARGE = 'h-10 px-4 text-sm [&_svg]:size-5!';
+
 export function Editor({
 	editor,
+	sprite,
+	address,
 	hidden,
 	onImport,
 	onResize,
+	onPalette,
 }: {
 	editor: EditorState;
+	/** what's drawn, undefined: too many colors */
+	sprite?: Sprite;
+	/** the link of the sprite that's open, if it's as it was */
+	address: string;
 	/** something else is in its place (it stays, to keep the tool and color) */
 	hidden: boolean;
 	onImport: (file: File) => void;
 	onResize: () => void;
+	onPalette: () => void;
 }) {
 	const { bitmap, set, undo, redo } = editor;
 	const { size } = bitmap;
 	const [tool, setTool] = useState<Tool>('pencil');
 	const [color, setColor] = useState(PICO8[8]);
+	/** transparent was picked: the bucket fills with it (the pencil never draws with it, that's the eraser) */
+	const [clear, setClear] = useState(false);
 	const [grid, setGrid] = useState(true);
 	/** the stroke being drawn: one undo step */
 	const [draft, setDraft] = useState<Bitmap>();
@@ -164,6 +179,21 @@ export function Editor({
 	const file = useRef<HTMLInputElement>(null);
 	const shown = draft ?? bitmap;
 	const inks = useMemo(() => inksOf(bitmap), [bitmap]);
+	const empty = bitmap.pixels.every((c) => c === CLEAR);
+
+	const selectTool = useCallback((tool: Tool) => {
+		setTool(tool);
+		if (tool === 'pencil') setClear(false);
+	}, []);
+	const choose = (c: number) => {
+		setClear(c === CLEAR);
+		if (c === CLEAR) {
+			if (tool !== 'fill') setTool('eraser');
+		} else {
+			setColor(c);
+			if (tool === 'eraser' || tool === 'pick') setTool('pencil');
+		}
+	};
 
 	useEffect(() => {
 		if (hidden) return;
@@ -181,11 +211,11 @@ export function Editor({
 				return;
 			}
 			const tool = TOOLS.find(([, , k]) => k === key);
-			if (tool && !e.altKey) setTool(tool[0]);
+			if (tool && !e.altKey) selectTool(tool[0]);
 		};
 		window.addEventListener('keydown', onKey);
 		return () => window.removeEventListener('keydown', onKey);
-	}, [undo, redo, hidden]);
+	}, [undo, redo, hidden, selectTool]);
 
 	const cell = (e: PointerEvent): [x: number, y: number] => {
 		const box = e.currentTarget.getBoundingClientRect();
@@ -193,21 +223,16 @@ export function Editor({
 	};
 	const pick = (x: number, y: number) => {
 		const c = bitmap.pixels[y * size + x];
-		if (c === undefined) return;
-		if (c === CLEAR) setTool('eraser');
-		else {
-			setColor(c);
-			if (tool === 'pick' || tool === 'eraser') setTool('pencil');
-		}
+		if (c !== undefined) choose(c);
 	};
-	const ink = tool === 'eraser' ? CLEAR : color;
+	const ink = tool === 'eraser' || (tool === 'fill' && clear) ? CLEAR : color;
 
 	const down = (e: PointerEvent<HTMLDivElement>) => {
 		if (e.button !== 0) return;
 		const [x, y] = cell(e);
 		if (x < 0 || y < 0 || x >= size || y >= size) return;
 		if (tool === 'pick' || e.altKey) return pick(x, y);
-		if (tool === 'fill') return set(fill(bitmap, x, y, ink));
+		if (tool === 'fill') return set(e.shiftKey ? recolor(bitmap, bitmap.pixels[y * size + x], ink) : fill(bitmap, x, y, ink));
 		e.currentTarget.setPointerCapture(e.pointerId);
 		last.current = [x, y];
 		setDraft(line(bitmap, x, y, x, y, ink));
@@ -236,12 +261,12 @@ export function Editor({
 								[
 									t,
 									<Fragment key={t}>
-										<ToolIcon tool={t} icon={icon} color={color} selected={t === tool} />
+										<ToolIcon tool={t} icon={icon} color={t === 'fill' && clear ? CLEAR : color} selected={t === tool} />
 										<Key>{key.toUpperCase()}</Key>
 									</Fragment>,
 									title,
 								] as const,
-						)} onChange={setTool} />
+						)} onChange={selectTool} />
 					<Group label="History">
 						<IconButton title="Undo" shortcut={UNDO} disabled={!undo} onClick={undo}>
 							<Undo2Icon />
@@ -268,7 +293,7 @@ export function Editor({
 					{/* away from the others, so it isn't hit by accident */}
 					<IconButton
 						title="Clear"
-						disabled={bitmap.pixels.every((c) => c === CLEAR)}
+						disabled={empty}
 						onClick={() => set(blank(size))}
 						className="ml-auto hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-950 dark:hover:text-red-400"
 					>
@@ -301,10 +326,7 @@ export function Editor({
 				</div>
 
 				<div className="flex flex-wrap items-center gap-2">
-					<ColorButton value={color} title="The color to draw with" onChange={(c) => {
-						setColor(c);
-						if (tool === 'eraser' || tool === 'pick') setTool('pencil');
-					}}>
+					<ColorButton value={tool === 'fill' ? ink : color} title="The color to draw with" onChange={choose}>
 						Color
 					</ColorButton>
 					{inks.includes(color) && (
@@ -331,23 +353,24 @@ export function Editor({
 						<Swatch
 							key={c}
 							color={c}
-							selected={tool !== 'eraser' && c === color}
-							onClick={() => {
-								setColor(c);
-								if (tool === 'eraser' || tool === 'pick') setTool('pencil');
-							}}
+							selected={c === ink}
+							onClick={() => choose(c)}
 						/>
 					))}
-					<Swatch color={CLEAR} selected={tool === 'eraser'} onClick={() => setTool('eraser')} />
+					<Swatch color={CLEAR} selected={ink === CLEAR} onClick={() => choose(CLEAR)} />
 				</div>
 
-				<div className="flex flex-wrap items-center gap-2 text-sm">
-					<Button variant="outline" size="lg" className="h-10 px-4 text-sm [&_svg]:size-5!" onClick={onResize} title="Another size, or fewer colors">
+				<div className="grid grid-cols-2 gap-2 sm:flex">
+					<Button variant="outline" size="lg" className={LARGE} onClick={onResize} title="Another size">
 						<ScalingIcon /> Resize
 					</Button>
-					<Button variant="outline" size="lg" className="ml-auto h-10 px-4 text-sm [&_svg]:size-5!" onClick={() => file.current!.click()} title="An image. Or paste (⌘V) or drop one anywhere">
+					<Button variant="outline" size="lg" className={LARGE} onClick={onPalette} title="Another palette, fewer colors, dithering, brightness">
+						<PaletteIcon /> Palette
+					</Button>
+					<Button variant="outline" size="lg" className={cn(LARGE, 'sm:ml-auto')} onClick={() => file.current!.click()} title="An image. Or paste (⌘V) or drop one anywhere">
 						<ImageUpIcon /> Import
 					</Button>
+					<ExportMenu bitmap={bitmap} sprite={sprite} address={address} disabled={empty} className={LARGE} />
 					<input
 						ref={file}
 						type="file"

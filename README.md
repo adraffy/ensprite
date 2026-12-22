@@ -20,9 +20,11 @@ For apps to show it, the address the name resolves to must own the sprite. Whoev
 
 ## Website Editor
 
-- **Draw**: pencil, eraser, fill, color picker; flip, rotate, trim to the art; undo and redo.
+- **Draw**: pencil, eraser, fill (with transparent too, to remove a background), color picker; flip, rotate, trim to the art; undo and redo.
 - **Resize**: see it at another size or in fewer colors, before and after, then apply it.
-- **Import**: paste, drop or upload any image. Crop or trim it, pick a size, reduce the colors (its own, or a palette like PICO-8 or Game Boy) and dither, with a live preview.
+- **Palette**: change its colors to those of a palette like PICO-8 or Game Boy, or fewer of its own; dither; brightness, contrast and saturation.
+- **Import**: paste, drop or upload any image. Crop or trim it, pick a size, and change its colors the same way, with a live preview.
+- **Export**: a PNG, an SVG, or a link with the whole drawing in it. What you're drawing is also kept in the browser.
 - **Find** any sprite by its id, or by an ENS name whose avatar it is, to edit a copy.
 - **Link** to one: [`#1`](https://raffy.xyz/ensprite/#1), `#<name>` for a name's avatar, or `#sepolia/1` on Sepolia. The address is the open sprite's link until you draw on it.
 - **Costs**: what minting takes, and what other sizes and numbers of colors would (pick one to try it; equal ones are joined), in dollars or ETH. It's worked out in the browser: an RPC is only asked for the gas price, once a minute, and for ETH's price, once an hour.

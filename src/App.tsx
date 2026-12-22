@@ -16,9 +16,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { WalletBox } from '@/components/WalletBox';
 import { type Bitmap, CLEAR, fromSprite, resizeCanvas, sameDrawing, scale, toRGBA, toSprite } from '@/lib/bitmap';
 import { MAX_COLORS, MAX_SIZE, type Sprite } from '@/lib/codec';
-import { loadImage, type Source } from '@/lib/image';
+import { adjust, loadImage, type Source } from '@/lib/image';
+import { type Look, type PaletteChoice, paletteOf, PLAIN, UNADJUSTED } from '@/lib/look';
 import { CHAINS, contractOn, explorerURL, findToken, linkTo, parseLink, publicClient, resolveRecipient, type Token, writeSprite } from '@/lib/nft';
 import { quantize } from '@/lib/quantize';
+import { drawingIn } from '@/lib/share';
 import { errorMessage, switchChain } from '@/lib/tx';
 import { useEditor } from '@/lib/useEditor';
 import { type CostUnit, useFees } from '@/lib/useFees';
@@ -27,13 +29,14 @@ import { useOwned } from '@/lib/useOwned';
 import { useSaved } from '@/lib/useSaved';
 import { useWalletConnection } from '@/lib/useWalletConnection';
 
-/** the drawing at another size, in fewer colors */
-function reduce(bitmap: Bitmap, how: Resize['how']): Make {
+/** the drawing at another size, in fewer or other colors */
+function reduce(bitmap: Bitmap, how: Resize['how'], look: Look): Make {
+	const palette = paletteOf(look.palette);
 	return (size, colors) => {
 		const scaled = size === bitmap.size ? bitmap : (how === 'scale' ? scale : resizeCanvas)(bitmap, size);
-		const exact = toSprite(scaled);
+		const exact = look.palette === 'auto' && look.adjust === UNADJUSTED ? toSprite(scaled) : undefined;
 		if (exact && exact.palette.filter(Boolean).length <= colors) return exact;
-		return quantize(toRGBA(scaled), size, { colors, dither: 'none', strength: 0, alphaCutoff: 128 });
+		return quantize(adjust(Float32Array.from(toRGBA(scaled)), look.adjust), size, { colors, dither: look.dither, strength: look.strength, alphaCutoff: 128, palette });
 	};
 }
 
@@ -63,7 +66,7 @@ export function App() {
 	const [link, setLink] = useState(() => (location.hash.length > 1 ? { hash: location.hash, from: bitmap } : undefined));
 	const pending = link?.from === bitmap ? link : undefined;
 
-	/** trying the drawing at another size, or in fewer colors */
+	/** trying the drawing at another size, or in other colors */
 	const [resizing, setResizing] = useState<Resize>();
 
 	// ---- importing an image
@@ -118,13 +121,16 @@ export function App() {
 	}, [importFile]);
 
 	// ---- what would be minted
-	const how = resizing?.how ?? 'scale';
-	const editorMake = useMemo(() => reduce(bitmap, how), [bitmap, how]);
+	const { how, look } = resizing ?? { how: 'scale', look: PLAIN };
+	const editorMake = useMemo(() => reduce(bitmap, how, look), [bitmap, how, look]);
 	const make = source ? (importMake?.make ?? editorMake) : editorMake;
 	const drawn = useMemo(() => toSprite(bitmap), [bitmap]);
 	const importing = useMemo(() => (source && importMake ? importMake.make(importSize, importColors) : undefined), [source, importMake, importSize, importColors]);
 	/** the drawing's colors, not counting transparent */
 	const inks = drawn?.palette.filter(Boolean).length ?? MAX_COLORS;
+	const unchanged: Resize = { mode: 'size', size: bitmap.size, colors: inks, how: 'scale', look: PLAIN };
+	const shownSize = resizing?.size ?? bitmap.size;
+	const preview = useCallback((palette: PaletteChoice, colors: number) => reduce(bitmap, how, { ...look, palette })(shownSize, colors), [bitmap, how, look, shownSize]);
 	const resized = useMemo(() => resizing && editorMake(resizing.size, resizing.colors), [resizing, editorMake]);
 	const sprite = source ? importing : (resized ?? drawn);
 	const done = useCallback(() => {
@@ -144,7 +150,8 @@ export function App() {
 		[done, set],
 	);
 
-	// ---- links: `#1` opens that sprite, `#nick.eth` the one that is that name's avatar, `#sepolia/1` the same on another chain
+	// ---- links: `#1` opens that sprite, `#nick.eth` the one that is that name's avatar, `#sepolia/1` the same on another chain,
+	// `#draw/…` the drawing that is in it
 	useEffect(() => {
 		const onHash = () => setLink(location.hash.length > 1 ? { hash: location.hash, from: bitmap } : undefined);
 		window.addEventListener('hashchange', onHash);
@@ -156,6 +163,15 @@ export function App() {
 		const say = (kind: 'info' | 'ok' | 'error', text: string, address?: Address) => add({ id: 'link', kind, text, address });
 		void (async () => {
 			try {
+				const drawing = drawingIn(pending.hash);
+				if (drawing) {
+					finished = true;
+					done();
+					set(fromSprite(drawing));
+					setOpened(undefined);
+					setLink(undefined);
+					return say('ok', 'Opened the drawing in the link');
+				}
 				const { chain, text } = parseLink(pending.hash);
 				say('info', `Opening ${text} on ${chain.name}…`);
 				const token = await findToken(publicClient(chain), contractOn(chain.id)!, text);
@@ -172,7 +188,7 @@ export function App() {
 			if (!finished) say('info', 'The link was not opened');
 			finished = true;
 		};
-	}, [pending, busy, add, save, open]);
+	}, [pending, busy, add, save, open, done, set]);
 	/** the open sprite's own link, while it's as it was: once it's drawn on, a reload mustn't open it again */
 	const address = useMemo(
 		() => (!source && opened?.chainId === chain.id && drawn && sameDrawing(opened.sprite, drawn) ? linkTo(chain.id, opened.id) : ''),
@@ -277,6 +293,7 @@ export function App() {
 							inks={inks}
 							value={resizing}
 							result={resized}
+							preview={preview}
 							onChange={setResizing}
 							onApply={() => {
 								set(fromSprite(resized));
@@ -287,9 +304,12 @@ export function App() {
 					)}
 					<Editor
 						editor={editor}
+						sprite={drawn}
+						address={address}
 						hidden={!!source || !!resizing}
 						onImport={(f) => void importFile(f)}
-						onResize={() => setResizing({ size: bitmap.size, colors: inks, how: 'scale' })}
+						onResize={() => setResizing(unchanged)}
+						onPalette={() => setResizing({ ...unchanged, mode: 'palette' })}
 					/>
 				</div>
 				{/* below both columns; narrow screens: under the editor */}
@@ -327,7 +347,7 @@ export function App() {
 							if (source) {
 								setImportSize(size);
 								setImportColors(colors);
-							} else setResizing({ size, colors: Math.min(colors, inks), how });
+							} else setResizing({ ...(resizing ?? unchanged), size, colors: Math.min(colors, paletteOf(look.palette)?.length ?? inks) });
 						}}
 					/>
 					{contract && <OwnedTokens owned={owned} chainId={chain.id} contract={contract} account={account} selected={target} onOpen={(t) => open(t, chain.id)} />}

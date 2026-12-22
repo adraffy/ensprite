@@ -18,10 +18,12 @@ One package, no workspaces: the website, the contract's tests and the scripts sh
 | `src/lib/quantize.ts` | palette reduction and dithering, in OKLab |
 | `src/lib/bitmap.ts` | the editor's image and what can be done to it |
 | `src/lib/image.ts` | an imported image: cropping, trimming, sampling, adjusting |
+| `src/lib/look.ts`, `palettes.ts` | what's done to an image's colors, imported or drawn |
+| `src/lib/share.ts` | a drawing in a link, and as a PNG |
 | `src/lib/gas.ts` | what minting costs, without an RPC |
 | `src/lib/regions.ts` | joins equal neighbors in the grid of prices |
 | `src/lib/nft.ts` | chains, the contract's address on each (`DEPLOYMENTS`, as in `deployments/`), reads and writes |
-| `src/components/` | `Editor`, `Resizer`, `Importer` + `Cropper`, `Mint`, `Prices`, `Tokens` |
+| `src/components/` | `Editor` + `ExportMenu`, `Resizer` (size or palette), `Importer` + `Cropper`, `LookOptions` (for both), `Mint`, `Prices`, `Tokens` |
 | `src/dev/wallet.ts` | test wallets on the local chain, only in `bun run dev` |
 | `scripts/` | `chain.ts` (local chain), `fixtures.ts` (what the tests compare), `logo.ts` (`public/favicon.svg`), `Deploy.s.sol` |
 | `test/` | `sol/` in Solidity, the rest in TypeScript; `e2e.test.ts` holds both to the same output |
