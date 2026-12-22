@@ -131,11 +131,25 @@ function Swatch({ color, selected, onClick }: { color: number; selected: boolean
 	);
 }
 
+/** the color to draw with, as large as the tools it's beside */
+function CurrentColor({ value, onChange }: { value: number; onChange: (color: number) => void }) {
+	const title = 'The color to draw with';
+	return (
+		<label
+			title={title}
+			style={value === CLEAR ? undefined : { background: toHex(value) }}
+			className={cn('relative size-10 cursor-pointer rounded-lg border-2 border-background ring-1 ring-input hover:ring-ens-blue has-focus-visible:ring-3 has-focus-visible:ring-ring/50', value === CLEAR && CHECKER)}
+		>
+			<input type="color" aria-label={title} value={value === CLEAR ? '#000000' : toHex(value)} onChange={(e) => onChange(fromHex(e.target.value))} className="absolute inset-0 size-full cursor-pointer opacity-0" />
+		</label>
+	);
+}
+
 /** a color input that looks like a button */
 function ColorButton({ value, title, onChange, children }: { value: number; title: string; onChange: (color: number) => void; children: ReactNode }) {
 	return (
-		<label title={title} className="relative inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border border-input bg-background px-2 text-[0.8rem] font-medium hover:bg-muted dark:bg-input/30 dark:hover:bg-input/50">
-			<span className={cn('size-4 rounded border border-black/20 dark:border-white/20', value === CLEAR && CHECKER)} style={value === CLEAR ? undefined : { background: toHex(value) }} />
+		<label title={title} className="relative flex h-6 cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-1.5 text-xs font-medium hover:bg-muted dark:bg-input/30 dark:hover:bg-input/50">
+			<span className={cn('size-3.5 rounded-sm border border-black/20 dark:border-white/20', value === CLEAR && CHECKER)} style={value === CLEAR ? undefined : { background: toHex(value) }} />
 			{children}
 			<input type="color" aria-label={title} value={value === CLEAR ? '#000000' : toHex(value)} onChange={(e) => onChange(fromHex(e.target.value))} className="absolute inset-0 size-full cursor-pointer opacity-0" />
 		</label>
@@ -227,6 +241,8 @@ export function Editor({
 	};
 	const ink = tool === 'eraser' || (tool === 'fill' && clear) ? CLEAR : color;
 
+	const swatch = (c: number) => <Swatch key={c} color={c} selected={c === ink} onClick={() => choose(c)} />;
+
 	const down = (e: PointerEvent<HTMLDivElement>) => {
 		if (e.button !== 0) return;
 		const [x, y] = cell(e);
@@ -256,6 +272,7 @@ export function Editor({
 		<Panel title="Editor" icon={<PencilIcon />} className={hidden ? 'hidden' : undefined}>
 			<div className="grid gap-3 px-3 pt-2 pb-3">
 				<div className="flex flex-wrap items-center gap-2">
+					<CurrentColor value={tool === 'fill' ? ink : color} onChange={choose} />
 					<Choice look="large" label="Tool" value={tool} options={TOOLS.map(
 							([t, icon, key, title]) =>
 								[
@@ -325,39 +342,42 @@ export function Editor({
 					)}
 				</div>
 
-				<div className="flex flex-wrap items-center gap-2">
-					<ColorButton value={tool === 'fill' ? ink : color} title="The color to draw with" onChange={choose}>
-						Color
-					</ColorButton>
-					{inks.includes(color) && (
-						<ColorButton
-							value={color}
-							title="Change this color everywhere in the image"
-							onChange={(c) => {
-								set(recolor(bitmap, color, c));
-								setColor(c);
-							}}
-						>
-							Recolor
-						</ColorButton>
-					)}
-					<span className="ml-auto text-sm text-muted-foreground" title={`At most ${MAX_COLORS} colors, counting transparent`}>
-						{describeSize(size, inks.length)}
-					</span>
-					<Button variant="outline" size="icon-sm" title="Grid lines" aria-label="Grid lines" aria-pressed={grid} onClick={() => setGrid(!grid)} className={grid ? 'bg-muted dark:bg-input/70' : 'text-muted-foreground'}>
-						<Grid3x3Icon />
-					</Button>
+				{/* close to the canvas, and its middle is the canvas's, whatever is beside it */}
+				<div className="-mt-2 grid min-h-6 grid-cols-[1fr_auto_1fr] items-center gap-2 *:first:justify-self-start">
+					<div>
+						{inks.includes(color) && (
+							<ColorButton
+								value={color}
+								title="Change this color everywhere in the image"
+								onChange={(c) => {
+									set(recolor(bitmap, color, c));
+									setColor(c);
+								}}
+							>
+								Recolor
+							</ColorButton>
+						)}
+					</div>
+					<div className="flex items-center gap-1.5">
+						<Button variant="ghost" size="icon-xs" title="Grid lines" aria-label="Grid lines" aria-pressed={grid} onClick={() => setGrid(!grid)} className={cn('[&_svg]:size-4!', grid ? 'bg-muted dark:bg-input/70' : 'text-muted-foreground')}>
+							<Grid3x3Icon />
+						</Button>
+						<span className="text-sm text-muted-foreground" title={`At most ${MAX_COLORS} colors, counting transparent`}>
+							{describeSize(size, inks.length)}
+						</span>
+					</div>
 				</div>
-				<div className="flex flex-wrap gap-1.5" role="group" aria-label="Colors in the image">
-					{[...new Set([...inks, ...PICO8])].map((c) => (
-						<Swatch
-							key={c}
-							color={c}
-							selected={c === ink}
-							onClick={() => choose(c)}
-						/>
-					))}
-					<Swatch color={CLEAR} selected={ink === CLEAR} onClick={() => choose(CLEAR)} />
+				{inks.length > 0 && (
+					<>
+						<div className="flex flex-wrap gap-1.5" role="group" aria-label="Colors in the image, most used first">
+							{inks.map(swatch)}
+						</div>
+						<div className="flex items-center gap-2 text-xs leading-none text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">more colors</div>
+					</>
+				)}
+				<div className="flex flex-wrap gap-1.5" role="group" aria-label="More colors">
+					{PICO8.filter((c) => !inks.includes(c)).map(swatch)}
+					{swatch(CLEAR)}
 				</div>
 
 				<div className="grid grid-cols-2 gap-2 sm:flex">
