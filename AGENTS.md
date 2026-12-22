@@ -23,6 +23,7 @@ One package, no workspaces: the website, the contract's tests and the scripts sh
 | `src/lib/gas.ts` | what minting costs, without an RPC |
 | `src/lib/regions.ts` | joins equal neighbors in the grid of prices |
 | `src/lib/nft.ts` | chains, the contract's address on each (`DEPLOYMENTS`, as in `deployments/`), reads and writes |
+| `src/lib/primary.ts` | the address's primary name, the resolver with its records (through ENSv2's `ICompositeResolver`s), and setting its avatar (`setText` by node on v1, by name on v2) |
 | `src/components/` | `Editor` + `ExportMenu`, `Resizer` (size or palette), `Importer` + `Cropper`, `LookOptions` (for both), `Mint`, `Prices`, `Tokens` |
 | `src/dev/wallet.ts` | test wallets on the local chain, only in `bun run dev` |
 | `scripts/` | `chain.ts` (local chain), `fixtures.ts` (what the tests compare), `logo.ts` (`public/favicon.svg`), `Deploy.s.sol` |

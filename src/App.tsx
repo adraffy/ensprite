@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Address } from 'viem';
+import type { Address, EIP1193Provider } from 'viem';
 import { mainnet } from 'viem/chains';
 import { FileCodeIcon } from 'lucide-react';
 import { Choice } from '@/components/Choice';
@@ -20,7 +20,8 @@ import { type Bitmap, CLEAR, fromSprite, resizeCanvas, sameDrawing, scale, toRGB
 import { MAX_COLORS, MAX_SIZE, type Sprite } from '@/lib/codec';
 import { adjust, loadImage, type Source } from '@/lib/image';
 import { type Look, type PaletteChoice, paletteOf, PLAIN, UNADJUSTED } from '@/lib/look';
-import { CHAINS, contractOn, explorerURL, findToken, linkTo, OPENSEA_URL, parseLink, publicClient, resolveRecipient, type Token, writeSprite } from '@/lib/nft';
+import { avatarString, CHAINS, contractOn, explorerURL, findToken, linkTo, OPENSEA_URL, parseLink, publicClient, resolveRecipient, type Token, writeSprite } from '@/lib/nft';
+import { writeAvatar } from '@/lib/primary';
 import { quantize } from '@/lib/quantize';
 import { drawingIn } from '@/lib/share';
 import { errorMessage, switchChain } from '@/lib/tx';
@@ -28,6 +29,7 @@ import { useEditor } from '@/lib/useEditor';
 import { type CostUnit, useFees } from '@/lib/useFees';
 import { useLog } from '@/lib/useLog';
 import { useOwned } from '@/lib/useOwned';
+import { usePrimary } from '@/lib/usePrimary';
 import { useSaved } from '@/lib/useSaved';
 import { useWalletConnection } from '@/lib/useWalletConnection';
 
@@ -58,12 +60,15 @@ export function App() {
 	const fees = useFees(chain);
 	const unit = saved.costs === 'eth' ? 'eth' : 'usd';
 	const [busy, setBusy] = useState(false);
+	/** busy with the avatar of the account's name */
+	const [setting, setSetting] = useState(false);
 
 	const editor = useEditor();
 	const { bitmap, set } = editor;
 	/** which sprite the editor's was opened from, as it was; updated only if it's yours */
 	const [opened, setOpened] = useState<{ chainId: number; id: bigint; sprite: Sprite }>();
 	const target = opened?.chainId === chain.id && owned.tokens?.some((t) => t.id === opened.id) ? opened.id : undefined;
+	const named = usePrimary(client, account, target !== undefined && !!chain.contracts?.ensUniversalResolver);
 	/** a link to open, until it is or you draw something */
 	const [link, setLink] = useState(() => (location.hash.length > 1 ? { hash: location.hash, from: bitmap } : undefined));
 	const pending = link?.from === bitmap ? link : undefined;
@@ -200,6 +205,38 @@ export function App() {
 		if (!pending && location.hash !== address) history.replaceState(null, '', address || location.pathname + location.search);
 	}, [pending, address]);
 
+	const onChain = async (provider: EIP1193Provider) => {
+		if (Number(await provider.request({ method: 'eth_chainId' })) !== chain.id) await switchChain(provider, chain, add);
+	};
+
+	const setAvatar = async (id: bigint) => {
+		const provider = wallet.wallet?.provider;
+		const { primary } = named;
+		if (!provider || !account || !contract || !primary || busy) return;
+		setBusy(true);
+		setSetting(true);
+		log.reset();
+		try {
+			await onChain(provider);
+			// (in the log, to put it back)
+			add({ kind: 'info', text: primary.avatar ? `${primary.name}'s avatar was ${primary.avatar.length > 500 ? `${primary.avatar.slice(0, 500)}…` : primary.avatar}` : `${primary.name} had no avatar` });
+			await writeAvatar(
+				{ client, provider, account },
+				primary,
+				avatarString(chain.id, contract, id),
+				() => add({ kind: 'info', text: 'setText(): confirm in the wallet…' }),
+				(tx) => add({ kind: 'info', text: 'Sent, waiting for it to be included…', tx }),
+			);
+			add({ kind: 'ok', text: `${primary.name}'s avatar is now ENSprite #${id}` });
+		} catch (err) {
+			fail(err);
+		} finally {
+			named.refresh();
+			setSetting(false);
+			setBusy(false);
+		}
+	};
+
 	const write = async (to: string) => {
 		const provider = wallet.wallet?.provider;
 		if (!provider || !account || !contract || !sprite || busy) return;
@@ -211,7 +248,7 @@ export function App() {
 				recipient = await resolveRecipient(to);
 				if (recipient !== to) add({ kind: 'info', text: `${to} is`, address: recipient });
 			}
-			if (Number(await provider.request({ method: 'eth_chainId' })) !== chain.id) await switchChain(provider, chain, add);
+			await onChain(provider);
 			add({ kind: 'info', text: `${target === undefined ? 'mint()' : 'update()'}: confirm in the wallet…` });
 			const id = await writeSprite({ client, address: contract, provider, account }, sprite, target === undefined ? { to: recipient } : { id: target }, (tx) =>
 				add({ kind: 'info', text: 'Sent, waiting for it to be included…', tx }),
@@ -341,13 +378,16 @@ export function App() {
 						account={account}
 						tokens={owned.tokens ?? []}
 						target={target}
+						named={named}
 						busy={busy}
+						setting={setting}
 						blocked={!contract ? `ENSprite isn't deployed on ${chain.name} yet.` : empty ? 'Draw something first.' : undefined}
 						onTarget={(id) => {
 							const token = owned.tokens?.find((t) => t.id === id);
 							setOpened(token && { chainId: chain.id, id: token.id, sprite: token.sprite });
 						}}
 						onWrite={(to) => void write(to)}
+						onAvatar={(id) => void setAvatar(id)}
 					/>
 					{!empty && (
 						<Prices

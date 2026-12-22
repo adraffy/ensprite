@@ -1,8 +1,9 @@
 // What will be minted, exactly as the contract draws it, what it costs, and the buttons to do it.
 
 import { useMemo, useState } from 'react';
-import { ArrowRightIcon, PlusIcon, SaveIcon, SendIcon, SparklesIcon, XIcon } from 'lucide-react';
+import { ArrowRightIcon, CheckIcon, CircleUserRoundIcon, PlusIcon, SaveIcon, SendIcon, SparklesIcon, XIcon } from 'lucide-react';
 import type { Address } from 'viem';
+import { mainnet } from 'viem/chains';
 import { CopyButton } from '@/components/CopyButton';
 import { CHECKER, SpriteImage } from '@/components/Pixels';
 import { Panel } from '@/components/Row';
@@ -14,6 +15,7 @@ import { sameDrawing } from '@/lib/bitmap';
 import { describe, encodedLength, MAX_COLORS, type Sprite } from '@/lib/codec';
 import { type Action, gasFor } from '@/lib/gas';
 import { avatarString, type Token } from '@/lib/nft';
+import type { Named } from '@/lib/usePrimary';
 import { type CostUnit, type Fees, formatCost, formatGas, formatGwei, knownUnit } from '@/lib/useFees';
 import { cn } from '@/lib/utils';
 
@@ -52,6 +54,49 @@ function TokenRow({ token: { id, sprite } }: { token: Token }) {
 	);
 }
 
+/** what a name's `avatar` record says to show a sprite, and the button that puts it there */
+function AvatarRecord({ chainId, contract, id, named: { primary, error }, busy, setting, onSet }: { chainId: number; contract: Address; id: bigint; named: Named; busy: boolean; setting: boolean; onSet: () => void }) {
+	const avatar = avatarString(chainId, contract, id);
+	const isSet = primary?.avatar.toLowerCase() === avatar.toLowerCase();
+	return (
+		<div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 rounded-md border bg-background p-2 text-xs" data-testid="avatar">
+			<span className="flex items-center justify-between text-muted-foreground">
+				Avatar record of #{String(id)}
+				<CopyButton bare value={avatar} label="avatar string" />
+			</span>
+			<code className="break-all">{avatar}</code>
+			{primary && isSet && (
+				<p className="flex items-center justify-center gap-1 pt-1 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+					<CheckIcon className="size-4 shrink-0" />
+					<span className="min-w-0 truncate">{primary.name}'s avatar</span>
+				</p>
+			)}
+			{primary && !isSet && (
+				<>
+					{/* red: it changes a real name, unlike on a testnet */}
+					<Button
+						variant="outline"
+						className={cn('mt-1 min-w-0', chainId === mainnet.id && 'border-transparent bg-red-600 text-white hover:bg-red-600/90 hover:text-white dark:border-transparent dark:bg-red-700 dark:hover:bg-red-600')}
+						disabled={busy}
+						onClick={onSet}
+						title={`Set ${primary.name}'s avatar to this sprite`}
+					>
+						{setting ? <Spinner /> : <CircleUserRoundIcon />}
+						<span className="min-w-0 truncate">Set as {primary.name}'s avatar</span>
+					</Button>
+					{primary.avatar && (
+						<p className="truncate text-center text-muted-foreground" title={primary.avatar}>
+							Replaces {primary.avatar}
+						</p>
+					)}
+				</>
+			)}
+			{primary === null && <p className="pt-1 text-center text-muted-foreground">With a primary name, you could set it from here.</p>}
+			{error && <p className="pt-1 text-center text-red-700 dark:text-red-400">Your primary name couldn't be looked up: {error}</p>}
+		</div>
+	);
+}
+
 export function Mint({
 	sprite,
 	action,
@@ -63,10 +108,13 @@ export function Mint({
 	account,
 	tokens,
 	target,
+	named,
 	busy,
+	setting,
 	blocked,
 	onTarget,
 	onWrite,
+	onAvatar,
 }: {
 	/** undefined: too many colors */
 	sprite?: Sprite;
@@ -83,12 +131,18 @@ export function Mint({
 	tokens: Token[];
 	/** the owned sprite to redraw, or undefined to mint a new one */
 	target?: bigint;
+	/** the account's primary name */
+	named: Named;
 	busy: boolean;
+	/** busy with the name's avatar */
+	setting: boolean;
 	/** why it can't be sent now */
 	blocked?: string;
 	onTarget: (id: bigint | undefined) => void;
 	/** `to`: who gets a new one, if not you */
 	onWrite: (to: string) => void;
+	/** make the sprite the name's avatar */
+	onAvatar: (id: bigint) => void;
 }) {
 	/** who gets it, undefined: you. Closing the field forgets it, so it's never sent to someone you don't see here */
 	const [to, setTo] = useState<string>();
@@ -200,18 +254,12 @@ export function Mint({
 					</Button>
 				)}
 				<Button className="bg-ens-blue text-white hover:bg-ens-blue/85" size="lg" disabled={!sprite || !account || !contract || busy || !!hint} onClick={() => onWrite(to ?? '')} data-testid="write">
-					{busy ? <Spinner /> : target === undefined ? <SparklesIcon /> : <SaveIcon />}
+					{busy && !setting ? <Spinner /> : target === undefined ? <SparklesIcon /> : <SaveIcon />}
 					{target === undefined ? 'Mint' : `Update #${target}`}
 				</Button>
 				{hint && <p className="text-center text-xs text-muted-foreground">{hint}</p>}
 				{target !== undefined && contract && (
-					<div className="grid gap-1 rounded-md border bg-background p-2 text-xs">
-						<span className="flex items-center justify-between text-muted-foreground">
-							Avatar record of #{String(target)}
-							<CopyButton bare value={avatarString(chainId, contract, target)} label="avatar string" />
-						</span>
-						<code className="break-all">{avatarString(chainId, contract, target)}</code>
-					</div>
+					<AvatarRecord chainId={chainId} contract={contract} id={target} named={named} busy={busy} setting={setting} onSet={() => onAvatar(target)} />
 				)}
 			</div>
 		</Panel>

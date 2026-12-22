@@ -29,6 +29,7 @@ For apps to show it, the address the name resolves to must own the sprite. Whoev
 - **Export**: a PNG, an SVG, or a link with the whole drawing in it. What you're drawing is also kept in the browser.
 - **Find** any sprite by its id, or by an ENS name whose avatar it is, to edit a copy.
 - **Link** to one: [`#1`](https://raffy.xyz/ensprite/#1), `#<name>` for a name's avatar, or `#sepolia/1` on Sepolia. The address is the open sprite's link until you draw on it.
+- **Avatar**: make one of your sprites the avatar of your address's primary name, whether its records are on an ENSv1 or an ENSv2 resolver.
 - **Costs**: what minting takes, and what other sizes and numbers of colors would (pick one to try it; equal ones are joined), in dollars or ETH. It's worked out in the browser: an RPC is only asked for the gas price, once a minute, and for ETH's price, once an hour.
 
 ## Contract
