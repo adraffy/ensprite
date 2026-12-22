@@ -86,7 +86,6 @@ function IconButton({
 	shortcut,
 	onClick,
 	disabled,
-	on,
 	className,
 	children,
 }: {
@@ -95,13 +94,12 @@ function IconButton({
 	shortcut?: string;
 	onClick?: () => void;
 	disabled?: boolean;
-	on?: boolean;
 	className?: string;
 	children: ReactNode;
 }) {
 	const label = shortcut ? `${title} (${shortcut})` : title;
 	return (
-		<Button variant="ghost" size="icon" title={label} aria-label={title} aria-pressed={on} disabled={disabled} onClick={onClick} className={cn('relative size-10 rounded-md text-muted-foreground hover:text-foreground [&_svg]:size-5.5!', on && 'bg-muted text-foreground dark:bg-input/70', className)}>
+		<Button variant="ghost" size="icon" title={label} aria-label={title} disabled={disabled} onClick={onClick} className={cn('relative size-10 rounded-md text-muted-foreground hover:text-foreground [&_svg]:size-5.5!', className)}>
 			{children}
 		</Button>
 	);
@@ -245,13 +243,6 @@ export function Editor({
 								] as const,
 						)} onChange={setTool} />
 					<Group label="History">
-						<IconButton
-							title="Clear"
-							onClick={() => set(blank(size))}
-							className="hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-950 dark:hover:text-red-400"
-						>
-							<Trash2Icon />
-						</IconButton>
 						<IconButton title="Undo" shortcut={UNDO} disabled={!undo} onClick={undo}>
 							<Undo2Icon />
 						</IconButton>
@@ -274,8 +265,14 @@ export function Editor({
 							<CropIcon />
 						</IconButton>
 					</Group>
-					<IconButton title="Grid lines" on={grid} onClick={() => setGrid(!grid)} className="ml-auto">
-						<Grid3x3Icon />
+					{/* away from the others, so it isn't hit by accident */}
+					<IconButton
+						title="Clear"
+						disabled={bitmap.pixels.every((c) => c === CLEAR)}
+						onClick={() => set(blank(size))}
+						className="ml-auto hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-950 dark:hover:text-red-400"
+					>
+						<Trash2Icon />
 					</IconButton>
 				</div>
 
@@ -325,6 +322,9 @@ export function Editor({
 					<span className="ml-auto text-sm text-muted-foreground" title={`At most ${MAX_COLORS} colors, counting transparent`}>
 						{describeSize(size, inks.length)}
 					</span>
+					<Button variant="outline" size="icon-sm" title="Grid lines" aria-label="Grid lines" aria-pressed={grid} onClick={() => setGrid(!grid)} className={grid ? 'bg-muted dark:bg-input/70' : 'text-muted-foreground'}>
+						<Grid3x3Icon />
+					</Button>
 				</div>
 				<div className="flex flex-wrap gap-1.5" role="group" aria-label="Colors in the image">
 					{[...new Set([...inks, ...PICO8])].map((c) => (
@@ -342,11 +342,11 @@ export function Editor({
 				</div>
 
 				<div className="flex flex-wrap items-center gap-2 text-sm">
-					<Button variant="outline" size="sm" onClick={onResize} title="Another size, or fewer colors">
+					<Button variant="outline" size="lg" className="h-10 px-4 text-sm [&_svg]:size-5!" onClick={onResize} title="Another size, or fewer colors">
 						<ScalingIcon /> Resize
 					</Button>
-					<Button variant="outline" size="sm" className="ml-auto" onClick={() => file.current!.click()} title="Or paste (⌘V) or drop an image anywhere">
-						<ImageUpIcon /> Import image
+					<Button variant="outline" size="lg" className="ml-auto h-10 px-4 text-sm [&_svg]:size-5!" onClick={() => file.current!.click()} title="An image. Or paste (⌘V) or drop one anywhere">
+						<ImageUpIcon /> Import
 					</Button>
 					<input
 						ref={file}
