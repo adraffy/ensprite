@@ -20,7 +20,7 @@ One package, no workspaces: the website, the contract's tests and the scripts sh
 | `src/lib/image.ts` | an imported image: cropping, trimming, sampling, adjusting |
 | `src/lib/gas.ts` | what minting costs, without an RPC |
 | `src/lib/regions.ts` | joins equal neighbors in the grid of prices |
-| `src/lib/nft.ts` | chains, the contract's address on each (`DEPLOYMENTS`), reads and writes |
+| `src/lib/nft.ts` | chains, the contract's address on each (`DEPLOYMENTS`, as in `deployments/`), reads and writes |
 | `src/components/` | `Editor`, `Resizer`, `Importer` + `Cropper`, `Mint`, `Prices`, `Tokens` |
 | `src/dev/wallet.ts` | test wallets on the local chain, only in `bun run dev` |
 | `scripts/` | `chain.ts` (local chain), `fixtures.ts` (what the tests compare), `logo.ts` (`public/favicon.svg`), `Deploy.s.sol` |
@@ -32,7 +32,7 @@ One package, no workspaces: the website, the contract's tests and the scripts sh
 - **The format is in three places**: `codec.ts`, `SpriteCodec.sol` and `docs/format.md`. Change them together, then `bun run fixtures`. The same goes for the SVG: `svg.ts` and `SpriteCodec.toSVG` return the same characters. Tests hold both.
 - **Any sprite must draw in under 10M gas** (ENS's metadata service's limit; `test_gas_tokenURI`). Decoding is most of it.
 - **Draw rectangles, not lines**: Chrome draws lines thinner than a screen pixel see-through, so a 64×64 as a small avatar would be too. And every path ends in `M0 0h1`, which draws nothing: without it a path of one rectangle leaves thin gaps to its neighbors at some sizes (Chrome draws those another way). To check a change, put sprites without red on a red page, at many sizes: red inside of one is a gap.
-- **No owner.** Don't add admin setters, fees or upgrades. Once deployed, the contract can't change.
+- **The contract is deployed** (`deployments/`, mainnet and Sepolia) and can't change: no owner, no upgrades. So neither can the format or the SVG: `codec.ts` and `svg.ts` must keep doing what it does.
 - **RPCs are for reading the chain**, not for estimates or previews: those are worked out in the browser. The gas price is asked for once a minute, ETH's in dollars once an hour (`useFees.ts`).
 - `src/lib/{theme,wallets,useWalletConnection,useLog,tx,clipboard}.ts` and `src/components/{Row,tones,WalletBox,LogView,CopyButton,ThemeToggle,Address}` come from the ens-resolver repo, as does the look. Every color needs light and dark.
 - After changing the drawing, run `bun scripts/logo.ts` too.

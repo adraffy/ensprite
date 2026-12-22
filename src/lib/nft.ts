@@ -23,10 +23,10 @@ export const ABI = parseAbi([
 	'error TransferToZeroAddress()',
 ]);
 
-/** the contract, per chain: add it here once deployed (scripts/Deploy.s.sol) */
+/** the contract, per chain, as in deployments/ */
 const DEPLOYMENTS: Record<number, Address | undefined> = {
-	[mainnet.id]: undefined,
-	[sepolia.id]: undefined,
+	[mainnet.id]: '0x1960cf641dF7DD9FBb435D64Fbf9864fdf65Ff41',
+	[sepolia.id]: '0x887131108152773ec624A95a7719d4ed8C071D90',
 	// `bun run chain`
 	[foundry.id]: '0x5FbDB2315678afecb367f032d93F642f64180aa3',
 };

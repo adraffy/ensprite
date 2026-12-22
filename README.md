@@ -1,6 +1,6 @@
 # <img src="public/favicon.svg" width="36" alt=""> ENSprite
 
-Pixel art, minted on-chain for free (just gas), to use as an ENS avatar.
+Pixel art, minted on-chain for free (just gas), to use as an ENS avatar: **https://raffy.xyz/ensprite/**
 
 - **An ERC-721** that stores each sprite in as few bytes as it can, and draws it as an SVG in `tokenURI`. Up to 64×64 in up to 64 colors, with transparency. No owner, no fees, no upgrades.
 - **A static website** to draw or import one, see what it costs as you go, mint it (to yourself or someone else), redraw yours, or start from someone else's.
@@ -8,14 +8,17 @@ Pixel art, minted on-chain for free (just gas), to use as an ENS avatar.
 An avatar record that points to a sprite ([ENSIP-12](https://docs.ens.domains/ensip/12)):
 
 ```
-eip155:1/erc721:<contract>/<token id>
+eip155:1/erc721:0x1960cf641dF7DD9FBb435D64Fbf9864fdf65Ff41/<token id>
 ```
 
 For apps to show it, the address the name resolves to must own the sprite. Whoever holds it can redraw it, and the avatar changes without touching the name.
 
-**Not deployed yet, and not audited.**
+| Network | Contract |
+|---|---|
+| Mainnet | [`0x1960cf641dF7DD9FBb435D64Fbf9864fdf65Ff41`](https://etherscan.io/address/0x1960cf641dF7DD9FBb435D64Fbf9864fdf65Ff41) |
+| Sepolia | [`0x887131108152773ec624A95a7719d4ed8C071D90`](https://sepolia.etherscan.io/address/0x887131108152773ec624A95a7719d4ed8C071D90) |
 
-## The website
+## Website Editor
 
 - **Draw**: pencil, eraser, fill, color picker; flip, rotate, trim to the art; undo and redo.
 - **Resize**: see it at another size or in fewer colors, before and after, then apply it.
@@ -23,9 +26,9 @@ For apps to show it, the address the name resolves to must own the sprite. Whoev
 - **Find** any sprite by its id, or by an ENS name whose avatar it is, to edit a copy.
 - **Costs**: what minting takes, and what other sizes and numbers of colors would (pick one to try it; equal ones are joined), in dollars or ETH. It's worked out in the browser: an RPC is only asked for the gas price, once a minute, and for ETH's price, once an hour.
 
-## The contract
+## Contract
 
-| | |
+| Function | What it does |
 |---|---|
 | `mint(to, data)` | a new sprite, for anyone |
 | `update(id, data)` | redraw one, only for its owner |
@@ -57,7 +60,9 @@ bun run build   # → dist/, static, works under any path
 
 ## Deploy
 
-1. `forge script scripts/Deploy.s.sol --rpc-url <url> --broadcast --verify` (with CREATE2: the same address on every chain).
+Mainnet and Sepolia are in [`deployments/`](deployments). For another chain:
+
+1. `forge script scripts/Deploy.s.sol --rpc-url <url> --broadcast --verify`.
 2. Put the address in `DEPLOYMENTS` in [`src/lib/nft.ts`](src/lib/nft.ts).
 3. `bun run build`, and host `dist/` anywhere.
 
