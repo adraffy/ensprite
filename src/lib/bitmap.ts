@@ -153,3 +153,9 @@ export function fill(b: Bitmap, x: number, y: number, color: number): Bitmap {
 	}
 	return { ...b, pixels };
 }
+
+/** pixel by pixel: palettes can be in another order */
+export function sameDrawing(a: Sprite, b: Sprite): boolean {
+	const other = fromSprite(b).pixels;
+	return a.size === b.size && fromSprite(a).pixels.every((c, i) => c === other[i]);
+}

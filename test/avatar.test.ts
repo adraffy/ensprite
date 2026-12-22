@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { mainnet, sepolia } from 'viem/chains';
-import { avatarSprite, avatarString, isFindable } from '../src/lib/nft';
+import { avatarSprite, avatarString, isFindable, linkTo, parseLink } from '../src/lib/nft';
 
 const HERE = '0x5FbDB2315678afecb367f032d93F642f64180aa3';
 const contracts = (chainId: number) => (chainId === mainnet.id || chainId === sepolia.id ? HERE : undefined);
@@ -25,4 +25,19 @@ test("a name's avatar: the sprite, or what it is instead", () => {
 test('what can be looked up', () => {
 	for (const yes of ['1', '#12', 'raffy.eth', 'a.b.c', '1.eth']) expect(isFindable(yes)).toBe(true);
 	for (const no of ['', '#', 'raffy', 'raffy.', '.eth', '0x12']) expect(isFindable(no)).toBe(false);
+});
+
+test('links', () => {
+	const read = (hash: string) => {
+		const { chain, text } = parseLink(hash);
+		return [chain.id, text];
+	};
+	for (const { id } of [mainnet, sepolia]) expect(read(linkTo(id, 12n))).toEqual([id, '12']);
+	expect(linkTo(mainnet.id, 1n)).toBe('#1');
+	expect(linkTo(sepolia.id, 3n)).toBe('#sepolia/3');
+	expect(read('#nick.eth')).toEqual([mainnet.id, 'nick.eth']);
+	for (const chain of ['ethereum', 'mainnet', 'Ethereum', '1']) expect(read(`#${chain}/nick.eth`)).toEqual([1, 'nick.eth']);
+	expect(read(`#sepolia/${encodeURIComponent('🦊.eth')}`)).toEqual([sepolia.id, '🦊.eth']);
+	expect(() => read('#base/1')).toThrow('ENSprite isn\'t on "base": try');
+	for (const no of ['#', '#sepolia', '#sepolia/', '#sepolia/nick', '#sepolia/1/2', '#%/%']) expect(() => read(no)).toThrow('Not a link to a sprite');
 });

@@ -111,7 +111,6 @@ export function Prices({
 		<Panel
 			title={`${known === 'gas' ? 'Gas' : 'Price'} to ${action === 'update' ? 'Draw' : 'Mint'}`}
 			icon={<CoinsIcon />}
-			tone="addrs"
 		>
 			<div className="px-3 pt-1 pb-3">
 				<table
@@ -168,7 +167,7 @@ export function Prices({
 												aria-label={title}
 												aria-pressed={at === picked}
 												className={cn(
-													'block h-6 w-full border-emerald-600/30 outline-none hover:bg-emerald-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset dark:border-emerald-400/30 dark:hover:bg-emerald-800',
+													'block h-6 w-full border-emerald-600/30 bg-emerald-100/60 outline-none hover:bg-emerald-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset dark:border-emerald-400/30 dark:bg-emerald-950/60 dark:hover:bg-emerald-800',
 													(top || costs[at - width] !== cost) && 'border-t',
 													(left || costs[at - 1] !== cost) && 'border-l',
 													bottom && 'border-b',
@@ -177,8 +176,8 @@ export function Prices({
 													top && right && 'rounded-tr-md',
 													bottom && left && 'rounded-bl-md',
 													bottom && right && 'rounded-br-md',
-													same.includes(at) && 'bg-ens-blue/15',
-													at === picked && 'bg-ens-blue hover:bg-ens-blue dark:hover:bg-ens-blue',
+													same.includes(at) && 'bg-ens-blue/20 dark:bg-ens-blue/25',
+													at === picked && 'bg-ens-blue hover:bg-ens-blue dark:bg-ens-blue dark:hover:bg-ens-blue',
 												)}
 											/>
 											{label && (

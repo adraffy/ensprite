@@ -44,6 +44,9 @@ export const contractOn = (chainId: number) => DEPLOYMENTS[chainId];
 
 export const explorerURL = (chainId: number) => CHAINS.find((c) => c.id === chainId)?.blockExplorers?.default.url ?? 'https://etherscan.io';
 
+/** a sprite's page on the explorer (Etherscan's, which the others don't share) */
+export const nftURL = (chainId: number, address: Address, id: bigint) => `${explorerURL(chainId)}/nft/${address}/${id}`;
+
 /** calls made together go in one request */
 export const publicClient = (chain: Chain) =>
 	createPublicClient({ chain, transport: fallback(RPCS[chain.id].map((url) => http(url, { batch: { batchSize: 50 } }))) });
@@ -141,4 +144,22 @@ export async function findToken(client: Client, address: Address, text: string):
 	} catch (err) {
 		throw /TokenDoesNotExist/.test(String(err)) ? new Error(`ENSprite #${id} doesn't exist`) : err;
 	}
+}
+
+/** a link to a sprite, after the site's address: `#1` on mainnet, `#sepolia/1` elsewhere */
+export const linkTo = (chainId: number, id: bigint) =>
+	chainId === mainnet.id ? `#${id}` : `#${CHAINS.find((c) => c.id === chainId)?.name.toLowerCase() ?? chainId}/${id}`;
+
+/** what a link opens: `#[<chain>/]<id or ENS name>`, the chain by its name or id, mainnet if there's none */
+export function parseLink(hash: string): { chain: Chain; text: string } {
+	let link = hash.replace(/^#/, '');
+	try {
+		link = decodeURIComponent(link);
+	} catch {}
+	const [, name = 'ethereum', text] = /^(?:([^/]+)\/)?([^/]+)$/.exec(link) ?? [];
+	if (!text || !isFindable(text)) throw new Error(`Not a link to a sprite: #${link}`);
+	const key = name.toLowerCase().replace(/^mainnet$/, 'ethereum');
+	const chain = CHAINS.find((c) => key === c.name.toLowerCase() || key === String(c.id));
+	if (!chain) throw new Error(`ENSprite isn't on "${name}": try ${CHAINS.map((c) => c.name.toLowerCase()).join(' or ')}`);
+	return { chain, text };
 }

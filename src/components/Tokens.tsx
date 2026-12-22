@@ -2,7 +2,7 @@
 
 import { type ReactNode, useState } from 'react';
 import type { Address as AddressT } from 'viem';
-import { ImagesIcon, SearchIcon } from 'lucide-react';
+import { ExternalLinkIcon, ImagesIcon, SearchIcon } from 'lucide-react';
 import { Address } from '@/components/Address';
 import { CopyButton } from '@/components/CopyButton';
 import { CHECKER, SpriteImage } from '@/components/Pixels';
@@ -11,14 +11,42 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { describe } from '@/lib/codec';
-import { avatarString, type Client, findToken, isFindable, type Token } from '@/lib/nft';
+import { avatarString, type Client, findToken, isFindable, nftURL, type Token } from '@/lib/nft';
 import { errorMessage } from '@/lib/tx';
 import type { Owned } from '@/lib/useOwned';
 import { cn } from '@/lib/utils';
 
 const Note = ({ children }: { children: ReactNode }) => <p className="w-full text-center text-sm text-muted-foreground">{children}</p>;
 
-export function OwnedTokens({ owned, account, selected, onOpen }: { owned: Owned; account?: AddressT; selected?: bigint; onOpen: (token: Token) => void }) {
+const ExplorerLink = ({ chainId, contract, id }: { chainId: number; contract: AddressT; id: bigint }) => (
+	<a
+		href={nftURL(chainId, contract, id)}
+		target="_blank"
+		rel="noreferrer"
+		title={`ENSprite #${id} on Etherscan`}
+		aria-label={`ENSprite #${id} on Etherscan`}
+		// (above the button that covers the card, and easier to hit than it looks)
+		className="relative z-10 -m-1 rounded p-1 text-muted-foreground outline-none hover:text-ens-blue focus-visible:ring-2 focus-visible:ring-ring"
+	>
+		<ExternalLinkIcon className="size-3" />
+	</a>
+);
+
+export function OwnedTokens({
+	owned,
+	chainId,
+	contract,
+	account,
+	selected,
+	onOpen,
+}: {
+	owned: Owned;
+	chainId: number;
+	contract: AddressT;
+	account?: AddressT;
+	selected?: bigint;
+	onOpen: (token: Token) => void;
+}) {
 	const { tokens, error } = owned;
 	return (
 		<Panel title={tokens?.length ? `My Sprites (${tokens.length})` : 'My Sprites'} icon={<ImagesIcon />} tone="record">
@@ -33,19 +61,27 @@ export function OwnedTokens({ owned, account, selected, onOpen }: { owned: Owned
 					<Note>None yet: draw one and mint it.</Note>
 				) : (
 					tokens.map((token) => (
-						<button
+						<div
 							key={String(token.id)}
-							type="button"
-							title={`Edit ENSprite #${token.id}`}
-							onClick={() => onOpen(token)}
-							className={cn('grid justify-items-center gap-1 rounded-lg border bg-background p-1.5 text-center text-xs outline-none hover:border-ens-blue focus-visible:ring-3 focus-visible:ring-ring/50', token.id === selected && 'border-ens-blue ring-1 ring-ens-blue')}
+							className={cn('relative grid justify-items-center gap-1 rounded-lg border bg-background p-1.5 text-center text-xs hover:border-ens-blue', token.id === selected && 'border-ens-blue ring-1 ring-ens-blue')}
 						>
+							{/* all of the card, but for the link */}
+							<button
+								type="button"
+								title={`Edit ENSprite #${token.id}`}
+								aria-label={`Edit ENSprite #${token.id}`}
+								onClick={() => onOpen(token)}
+								className="absolute inset-0 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+							/>
 							<span className={cn('block overflow-hidden rounded', CHECKER)}>
 								<SpriteImage sprite={token.sprite} className="size-20" />
 							</span>
-							<span className="font-medium">#{String(token.id)}</span>
+							<span className="flex items-center gap-1.5 font-medium">
+								#{String(token.id)}
+								<ExplorerLink chainId={chainId} contract={contract} id={token.id} />
+							</span>
 							<span className="text-[0.65rem] leading-none whitespace-nowrap text-muted-foreground">{describe(token.sprite)}</span>
-						</button>
+						</div>
 					))
 				)}
 			</div>
@@ -106,7 +142,10 @@ export function FindToken({ client, contract, account, onOpen }: { client: Clien
 							<SpriteImage sprite={found.sprite} className="size-24" alt={`ENSprite #${found.id}`} />
 						</span>
 						<div className="grid min-w-0 gap-1 text-sm">
-							<span className="font-semibold">ENSprite #{String(found.id)}</span>
+							<span className="flex items-center gap-1.5 font-semibold">
+								ENSprite #{String(found.id)}
+								<ExplorerLink chainId={client.chain.id} contract={contract} id={found.id} />
+							</span>
 							<span className="text-muted-foreground">
 								{describe(found.sprite)} • owned by {found.owner === account ? 'you' : ''}
 							</span>

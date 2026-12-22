@@ -24,6 +24,7 @@ For apps to show it, the address the name resolves to must own the sprite. Whoev
 - **Resize**: see it at another size or in fewer colors, before and after, then apply it.
 - **Import**: paste, drop or upload any image. Crop or trim it, pick a size, reduce the colors (its own, or a palette like PICO-8 or Game Boy) and dither, with a live preview.
 - **Find** any sprite by its id, or by an ENS name whose avatar it is, to edit a copy.
+- **Link** to one: [`#1`](https://raffy.xyz/ensprite/#1), `#<name>` for a name's avatar, or `#sepolia/1` on Sepolia. The address is the open sprite's link until you draw on it.
 - **Costs**: what minting takes, and what other sizes and numbers of colors would (pick one to try it; equal ones are joined), in dollars or ETH. It's worked out in the browser: an RPC is only asked for the gas price, once a minute, and for ETH's price, once an hour.
 
 ## Contract

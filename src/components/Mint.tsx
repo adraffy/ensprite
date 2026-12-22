@@ -1,7 +1,7 @@
 // What will be minted, exactly as the contract draws it, what it costs, and the buttons to do it.
 
 import { useMemo, useState } from 'react';
-import { PlusIcon, SaveIcon, SendIcon, SparklesIcon, XIcon } from 'lucide-react';
+import { ArrowRightIcon, PlusIcon, SaveIcon, SendIcon, SparklesIcon, XIcon } from 'lucide-react';
 import type { Address } from 'viem';
 import { CopyButton } from '@/components/CopyButton';
 import { CHECKER, SpriteImage } from '@/components/Pixels';
@@ -10,11 +10,29 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
+import { sameDrawing } from '@/lib/bitmap';
 import { describe, encodedLength, MAX_COLORS, type Sprite } from '@/lib/codec';
 import { type Action, gasFor } from '@/lib/gas';
 import { avatarString, type Token } from '@/lib/nft';
 import { type CostUnit, type Fees, formatCost, formatGas, formatGwei, knownUnit } from '@/lib/useFees';
 import { cn } from '@/lib/utils';
+
+/** a sprite before and after an update: big, and as a small round avatar */
+function Side({ label, sprite }: { label: string; sprite: Sprite }) {
+	return (
+		<div className="grid gap-1 text-center text-xs text-muted-foreground">
+			<span className="flex items-end gap-1.5">
+				<span className={cn('block overflow-hidden rounded-md border', CHECKER)}>
+					<SpriteImage sprite={sprite} className="size-24" alt={label} />
+				</span>
+				<SpriteImage sprite={sprite} className="size-10 rounded-full bg-muted" />
+			</span>
+			<span>
+				<span className="font-medium text-foreground">{label}</span>: {describe(sprite)}
+			</span>
+		</div>
+	);
+}
 
 /** a sprite in the menu of what to save over: how it is now */
 function TokenRow({ token: { id, sprite } }: { token: Token }) {
@@ -76,13 +94,20 @@ export function Mint({
 	const [to, setTo] = useState<string>();
 	const isNew = target === undefined;
 	const over = tokens.find((t) => t.id === target);
-	const hint = blocked ?? (!account && contract ? 'Connect a wallet to mint.' : isNew && to === '' ? 'Who is it for?' : undefined);
+	const unchanged = useMemo(() => !!over && !!sprite && sameDrawing(over.sprite, sprite), [over, sprite]);
+	const hint = blocked ?? (!account && contract ? 'Connect a wallet to mint.' : isNew && to === '' ? 'Who is it for?' : unchanged ? 'Nothing has changed yet.' : undefined);
 	const length = sprite && encodedLength(sprite);
 	const gas = length && gasFor(action, length);
 	return (
-		<Panel title={target === undefined ? 'Mint' : `Redraw #${target}`} icon={<SparklesIcon />} tone="norm">
+		<Panel title={target === undefined ? 'Mint' : `Update #${target}`} icon={<SparklesIcon />} tone="norm">
 			<div className="grid gap-3 px-3 pt-2 pb-3">
-				{sprite ? (
+				{sprite && over ? (
+					<div className="flex items-center justify-center gap-2" data-testid="compare">
+						<Side label="Now" sprite={over.sprite} />
+						<ArrowRightIcon className="size-4 shrink-0 text-muted-foreground" />
+						<Side label="After" sprite={sprite} />
+					</div>
+				) : sprite ? (
 					<div className="flex items-end justify-center gap-3" data-testid="preview">
 						<span className={cn('block overflow-hidden rounded-md border', CHECKER)}>
 							<SpriteImage sprite={sprite} className="size-36" alt="As the contract draws it" />
@@ -121,7 +146,7 @@ export function Mint({
 												</>
 											) : (
 												<>
-													<PlusIcon /> New
+													<PlusIcon /> New Sprite
 												</>
 											)}
 										</SelectValue>
@@ -133,7 +158,7 @@ export function Mint({
 													<span className="flex size-10 shrink-0 items-center justify-center rounded border border-dashed">
 														<PlusIcon />
 													</span>
-													<span className="font-medium">New</span>
+													<span className="font-medium">New Sprite</span>
 												</span>
 											</SelectItem>
 										</SelectGroup>
@@ -169,16 +194,16 @@ export function Mint({
 						)}
 					</div>
 				)}
-				<Button className="bg-ens-blue text-white hover:bg-ens-blue/85" size="lg" disabled={!sprite || !account || !contract || busy || !!hint} onClick={() => onWrite(to ?? '')} data-testid="write">
-					{busy ? <Spinner /> : target === undefined ? <SparklesIcon /> : <SaveIcon />}
-					{target === undefined ? 'Mint' : `Save over #${target}`}
-				</Button>
-				{hint && <p className="text-center text-xs text-muted-foreground">{hint}</p>}
 				{account && contract && isNew && to === undefined && (
 					<Button variant="outline" className="bg-background" onClick={() => setTo('')} disabled={busy}>
 						<SendIcon /> Mint to someone else
 					</Button>
 				)}
+				<Button className="bg-ens-blue text-white hover:bg-ens-blue/85" size="lg" disabled={!sprite || !account || !contract || busy || !!hint} onClick={() => onWrite(to ?? '')} data-testid="write">
+					{busy ? <Spinner /> : target === undefined ? <SparklesIcon /> : <SaveIcon />}
+					{target === undefined ? 'Mint' : `Update #${target}`}
+				</Button>
+				{hint && <p className="text-center text-xs text-muted-foreground">{hint}</p>}
 				{target !== undefined && contract && (
 					<div className="grid gap-1 rounded-md border bg-background p-2 text-xs">
 						<span className="flex items-center justify-between text-muted-foreground">

@@ -14,10 +14,10 @@ import { ThemeToggle } from '@/components/ThemeToggle';
 import { FindToken, OwnedTokens } from '@/components/Tokens';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { WalletBox } from '@/components/WalletBox';
-import { type Bitmap, CLEAR, fromSprite, resizeCanvas, scale, toRGBA, toSprite } from '@/lib/bitmap';
-import { MAX_COLORS, MAX_SIZE } from '@/lib/codec';
+import { type Bitmap, CLEAR, fromSprite, resizeCanvas, sameDrawing, scale, toRGBA, toSprite } from '@/lib/bitmap';
+import { MAX_COLORS, MAX_SIZE, type Sprite } from '@/lib/codec';
 import { loadImage, type Source } from '@/lib/image';
-import { CHAINS, contractOn, explorerURL, publicClient, resolveRecipient, type Token, writeSprite } from '@/lib/nft';
+import { CHAINS, contractOn, explorerURL, findToken, linkTo, parseLink, publicClient, resolveRecipient, type Token, writeSprite } from '@/lib/nft';
 import { quantize } from '@/lib/quantize';
 import { errorMessage, switchChain } from '@/lib/tx';
 import { useEditor } from '@/lib/useEditor';
@@ -56,10 +56,12 @@ export function App() {
 
 	const editor = useEditor();
 	const { bitmap, set } = editor;
-	/** which sprite the editor's was opened from; saved over only if it's yours */
-	const [opened, setOpened] = useState<{ key: string; id: bigint }>();
-	const key = `${chain.id} ${account}`;
-	const target = opened?.key === key && owned.tokens?.some((t) => t.id === opened.id) ? opened.id : undefined;
+	/** which sprite the editor's was opened from, as it was; updated only if it's yours */
+	const [opened, setOpened] = useState<{ chainId: number; id: bigint; sprite: Sprite }>();
+	const target = opened?.chainId === chain.id && owned.tokens?.some((t) => t.id === opened.id) ? opened.id : undefined;
+	/** a link to open, until it is or you draw something */
+	const [link, setLink] = useState(() => (location.hash.length > 1 ? { hash: location.hash, from: bitmap } : undefined));
+	const pending = link?.from === bitmap ? link : undefined;
 
 	/** trying the drawing at another size, or in fewer colors */
 	const [resizing, setResizing] = useState<Resize>();
@@ -84,6 +86,7 @@ export function App() {
 				setResizing(undefined);
 				// a new image: a new sprite, unless you pick one to save over
 				setOpened(undefined);
+				setLink(undefined);
 			} catch (err) {
 				fail(err);
 			}
@@ -124,18 +127,60 @@ export function App() {
 	const inks = drawn?.palette.filter(Boolean).length ?? MAX_COLORS;
 	const resized = useMemo(() => resizing && editorMake(resizing.size, resizing.colors), [resizing, editorMake]);
 	const sprite = source ? importing : (resized ?? drawn);
-	const done = () => {
+	const done = useCallback(() => {
 		setSource(undefined);
 		setResizing(undefined);
-	};
+	}, []);
 	const empty = !source && bitmap.pixels.every((c) => c === CLEAR);
 	const action = target !== undefined ? 'update' : owned.tokens?.length ? 'mint' : 'first';
 
-	const open = (token: Token) => {
-		done();
-		set(fromSprite(token.sprite));
-		setOpened({ key, id: token.id });
-	};
+	const open = useCallback(
+		({ id, sprite }: Token, chainId: number) => {
+			done();
+			set(fromSprite(sprite));
+			setOpened({ chainId, id, sprite });
+			setLink(undefined);
+		},
+		[done, set],
+	);
+
+	// ---- links: `#1` opens that sprite, `#nick.eth` the one that is that name's avatar, `#sepolia/1` the same on another chain
+	useEffect(() => {
+		const onHash = () => setLink(location.hash.length > 1 ? { hash: location.hash, from: bitmap } : undefined);
+		window.addEventListener('hashchange', onHash);
+		return () => window.removeEventListener('hashchange', onHash);
+	}, [bitmap]);
+	useEffect(() => {
+		if (!pending || busy) return;
+		let finished = false;
+		const say = (kind: 'info' | 'ok' | 'error', text: string, address?: Address) => add({ id: 'link', kind, text, address });
+		void (async () => {
+			try {
+				const { chain, text } = parseLink(pending.hash);
+				say('info', `Opening ${text} on ${chain.name}…`);
+				const token = await findToken(publicClient(chain), contractOn(chain.id)!, text);
+				if (finished) return;
+				save({ chainId: chain.id });
+				open(token, chain.id);
+				say('ok', `Opened ENSprite #${token.id} on ${chain.name}, owned by`, token.owner);
+			} catch (err) {
+				if (!finished) say('error', errorMessage(err));
+			}
+			finished = true;
+		})();
+		return () => {
+			if (!finished) say('info', 'The link was not opened');
+			finished = true;
+		};
+	}, [pending, busy, add, save, open]);
+	/** the open sprite's own link, while it's as it was: once it's drawn on, a reload mustn't open it again */
+	const address = useMemo(
+		() => (!source && opened?.chainId === chain.id && drawn && sameDrawing(opened.sprite, drawn) ? linkTo(chain.id, opened.id) : ''),
+		[source, opened, chain, drawn],
+	);
+	useEffect(() => {
+		if (!pending && location.hash !== address) history.replaceState(null, '', address || location.pathname + location.search);
+	}, [pending, address]);
 
 	const write = async (to: string) => {
 		const provider = wallet.wallet?.provider;
@@ -153,11 +198,11 @@ export function App() {
 			const id = await writeSprite({ client, address: contract, provider, account }, sprite, target === undefined ? { to: recipient } : { id: target }, (tx) =>
 				add({ kind: 'info', text: 'Sent, waiting for it to be included…', tx }),
 			);
-			add({ kind: 'ok', text: target === undefined ? `Minted ENSprite #${id}${recipient === account ? '' : ' to'}` : `Saved ENSprite #${id}`, address: recipient === account ? undefined : recipient });
+			add({ kind: 'ok', text: target === undefined ? `Minted ENSprite #${id}${recipient === account ? '' : ' to'}` : `Updated ENSprite #${id}`, address: recipient === account ? undefined : recipient });
 			// (what was tried is now what's drawn)
 			if (sprite !== drawn) set(fromSprite(sprite));
 			done();
-			setOpened({ key, id });
+			setOpened({ chainId: chain.id, id, sprite });
 			owned.refresh();
 		} catch (err) {
 			fail(err);
@@ -187,7 +232,10 @@ export function App() {
 						onChange={(costs) => save({ costs })}
 					/>
 					<ThemeToggle />
-					<Select value={String(chain.id)} onValueChange={(v) => save({ chainId: Number(v) })} disabled={busy}>
+					<Select value={String(chain.id)} onValueChange={(v) => {
+							save({ chainId: Number(v) });
+							setLink(undefined);
+						}} disabled={busy}>
 						<SelectTrigger size="sm" className="min-w-36 bg-background" aria-label="Network">
 							<SelectValue />
 						</SelectTrigger>
@@ -243,6 +291,9 @@ export function App() {
 						onImport={(f) => void importFile(f)}
 						onResize={() => setResizing({ size: bitmap.size, colors: inks, how: 'scale' })}
 					/>
+				</div>
+				{/* below both columns; narrow screens: under the editor */}
+				<div className="min-w-0 empty:hidden lg:order-last lg:col-span-2">
 					<LogView entries={log.entries} explorer={explorer} />
 				</div>
 				<div className="grid min-w-0 gap-4">
@@ -259,7 +310,10 @@ export function App() {
 						target={target}
 						busy={busy}
 						blocked={!contract ? `ENSprite isn't deployed on ${chain.name} yet.` : empty ? 'Draw something first.' : undefined}
-						onTarget={(id) => setOpened(id === undefined ? undefined : { key, id })}
+						onTarget={(id) => {
+							const token = owned.tokens?.find((t) => t.id === id);
+							setOpened(token && { chainId: chain.id, id: token.id, sprite: token.sprite });
+						}}
 						onWrite={(to) => void write(to)}
 					/>
 					<Prices
@@ -276,8 +330,8 @@ export function App() {
 							} else setResizing({ size, colors: Math.min(colors, inks), how });
 						}}
 					/>
-					{contract && <OwnedTokens owned={owned} account={account} selected={target} onOpen={open} />}
-					{contract && <FindToken key={chain.id} client={client} contract={contract} account={account} onOpen={open} />}
+					{contract && <OwnedTokens owned={owned} chainId={chain.id} contract={contract} account={account} selected={target} onOpen={(t) => open(t, chain.id)} />}
+					{contract && <FindToken key={chain.id} client={client} contract={contract} account={account} onOpen={(t) => open(t, chain.id)} />}
 				</div>
 			</div>
 
