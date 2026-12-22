@@ -47,7 +47,7 @@ function WalletPicker({ w, boxed, busy }: { w: WalletConnection; boxed?: boolean
 /** disconnected: a centered chooser and Connect (no wallet: a note, `purpose` saying what one is for); connected: the box */
 export function WalletBox({ w, chainId, busy, purpose }: { w: WalletConnection; chainId: number; busy?: boolean; purpose: string }) {
 	if (!w.wallets.length) {
-		return <p className="text-center text-sm text-muted-foreground">No wallet found: install one (eg. MetaMask, Rabby) to {purpose}.</p>;
+		return <p className="text-center text-sm text-muted-foreground">No wallet found: install one (eg. Ambire, MetaMask) to {purpose}.</p>;
 	}
 	if (!w.account) {
 		return (
