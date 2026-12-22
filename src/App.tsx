@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Address } from 'viem';
 import { mainnet } from 'viem/chains';
+import { FileCodeIcon } from 'lucide-react';
 import { Choice } from '@/components/Choice';
 import { Editor } from '@/components/Editor';
+import { GitHubIcon } from '@/components/GitHubIcon';
 import { Importer, type Make } from '@/components/Importer';
 import { LogView } from '@/components/LogView';
 import { Mint } from '@/components/Mint';
@@ -287,10 +289,13 @@ export function App() {
 					</a>
 				</span>
 				{contract && (
-					<a href={`${explorer}/address/${contract}`} target="_blank" rel="noreferrer" className="underline-offset-4 hover:underline dark:text-white">
-						Contract
+					<a href={`${explorer}/address/${contract}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 underline-offset-4 hover:underline dark:text-white">
+						<FileCodeIcon className="size-4" /> Contract
 					</a>
 				)}
+				<a href="https://github.com/adraffy/ensprite" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 underline-offset-4 hover:underline dark:text-white">
+					<GitHubIcon className="size-4" /> GitHub
+				</a>
 			</footer>
 		</div>
 	);
