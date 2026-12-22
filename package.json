@@ -12,7 +12,9 @@
 		"preview": "vite preview",
 		"lint": "oxlint src scripts test",
 		"test": "forge test && bun test test/",
-		"fixtures": "bun scripts/fixtures.ts"
+		"fixtures": "bun scripts/fixtures.ts",
+		"index": "bun scripts/indexer.ts",
+		"grid": "bun scripts/grid.ts"
 	},
 	"dependencies": {
 		"@fontsource-variable/geist": "^5.3.0",

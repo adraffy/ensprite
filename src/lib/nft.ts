@@ -163,6 +163,14 @@ export async function randomToken(client: Client, address: Address, last?: bigin
 	return readToken(client, address, randomId(supply, last));
 }
 
+/** a chain by its name or id */
+export function findChain(name: string): Chain {
+	const key = name.toLowerCase().replace(/^mainnet$/, 'ethereum');
+	const chain = CHAINS.find((c) => key === c.name.toLowerCase() || key === String(c.id));
+	if (!chain) throw new Error(`ENSprite isn't on "${name}": try ${CHAINS.map((c) => c.name.toLowerCase()).join(' or ')}`);
+	return chain;
+}
+
 /** a link to a sprite, after the site's address: `#1` on mainnet, `#sepolia/1` elsewhere */
 export const linkTo = (chainId: number, id: bigint) =>
 	chainId === mainnet.id ? `#${id}` : `#${CHAINS.find((c) => c.id === chainId)?.name.toLowerCase() ?? chainId}/${id}`;
@@ -175,8 +183,5 @@ export function parseLink(hash: string): { chain: Chain; text: string } {
 	} catch {}
 	const [, name = 'ethereum', text] = /^(?:([^/]+)\/)?([^/]+)$/.exec(link) ?? [];
 	if (!text || !isFindable(text)) throw new Error(`Not a link to a sprite: #${link}`);
-	const key = name.toLowerCase().replace(/^mainnet$/, 'ethereum');
-	const chain = CHAINS.find((c) => key === c.name.toLowerCase() || key === String(c.id));
-	if (!chain) throw new Error(`ENSprite isn't on "${name}": try ${CHAINS.map((c) => c.name.toLowerCase()).join(' or ')}`);
-	return { chain, text };
+	return { chain: findChain(name), text };
 }

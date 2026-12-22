@@ -26,7 +26,7 @@ One package, no workspaces: the website, the contract's tests and the scripts sh
 | `src/lib/primary.ts` | the address's primary name, the resolver with its records (through ENSv2's `ICompositeResolver`s), and setting its avatar (`setText` by node on v1, by name on v2) |
 | `src/components/` | `Editor` + `ExportMenu`, `Resizer` (size or palette), `Importer` + `Cropper`, `LookOptions` (for both), `Mint`, `Prices`, `Tokens` |
 | `src/dev/wallet.ts` | test wallets on the local chain, only in `bun run dev` |
-| `scripts/` | `chain.ts` (local chain), `fixtures.ts` (what the tests compare), `logo.ts` (`public/favicon.svg`), `Deploy.s.sol` |
+| `scripts/` | `chain.ts` (local chain), `fixtures.ts` (what the tests compare), `logo.ts` (`public/favicon.svg`), `indexer.ts` (every sprite into `data/sprites.sqlite`, which is committed), `grid.ts` (many as one image, in `images/`, which isn't), `png.ts`, `Deploy.s.sol` |
 | `test/` | `sol/` in Solidity, the rest in TypeScript; `e2e.test.ts` holds both to the same output |
 
 ## Rules

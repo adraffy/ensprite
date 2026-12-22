@@ -64,6 +64,29 @@ bun run lint
 bun run build   # → dist/, static, works under any path
 ```
 
+## All of them, as one image
+
+```sh
+bun run index                           # add the sprites minted or redrawn since to data/sprites.sqlite
+bun run grid 24x16                      # draw 24 columns and 16 rows of them → images/grid.png
+bun run grid 24x16 3 images/grid.jpg    # 3 times as large, as a JPG
+```
+
+[`data/sprites.sqlite`](data/sprites.sqlite) has every sprite up to when it was last committed. `index` takes about 10 seconds, or `index sepolia` for the ones there. Each sprite is a row: `chain`, `id`, `owner`, `size`, `colors`, `data` (as the contract stores it) and `png` (a pixel each). To have them as files:
+
+```sh
+sqlite3 data/sprites.sqlite "SELECT writefile('images/sprites/' || id || '.png', png) FROM sprites WHERE chain = 1"
+```
+
+`grid` shuffles them, uses each drawing once (the first one minted, if others look the same), leaves out plain squares, and puts them so that neighbors differ in colors and shape. A cell is 64 pixels wide times the upscale, whatever the sprite's size; in multiples of 3 all common sizes have square pixels.
+
+| Option | |
+|---|---|
+| `--seed 7` | the same grid again, eg. larger or as a JPG: it says which seed it used |
+| `--background '#101820'` | behind transparent ones. Otherwise a PNG is transparent there, and a JPG white |
+| `--flat` | plain squares too |
+| `--chain sepolia` | the ones there |
+
 ## Deploy
 
 Mainnet and Sepolia are in [`deployments/`](deployments). For another chain:
