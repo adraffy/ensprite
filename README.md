@@ -2,6 +2,8 @@
 
 Pixel art, minted on-chain for free (just gas), to use as an ENS avatar: **https://raffy.xyz/ensprite/**
 
+The ones minted so far are on [OpenSea](https://opensea.io/collection/ensprite).
+
 - **An ERC-721** that stores each sprite in as few bytes as it can, and draws it as an SVG in `tokenURI`. Up to 64×64 in up to 64 colors, with transparency. No owner, no fees, no upgrades.
 - **A static website** to draw or import one, see what it costs as you go, mint it (to yourself or someone else), redraw yours, or start from someone else's.
 

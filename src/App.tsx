@@ -8,17 +8,19 @@ import { GitHubIcon } from '@/components/GitHubIcon';
 import { Importer, type Make } from '@/components/Importer';
 import { LogView } from '@/components/LogView';
 import { Mint } from '@/components/Mint';
+import { OpenSeaIcon } from '@/components/OpenSeaIcon';
 import { Prices } from '@/components/Prices';
 import { type Resize, Resizer } from '@/components/Resizer';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { FindToken, OwnedTokens } from '@/components/Tokens';
+import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { WalletBox } from '@/components/WalletBox';
 import { type Bitmap, CLEAR, fromSprite, resizeCanvas, sameDrawing, scale, toRGBA, toSprite } from '@/lib/bitmap';
 import { MAX_COLORS, MAX_SIZE, type Sprite } from '@/lib/codec';
 import { adjust, loadImage, type Source } from '@/lib/image';
 import { type Look, type PaletteChoice, paletteOf, PLAIN, UNADJUSTED } from '@/lib/look';
-import { CHAINS, contractOn, explorerURL, findToken, linkTo, parseLink, publicClient, resolveRecipient, type Token, writeSprite } from '@/lib/nft';
+import { CHAINS, contractOn, explorerURL, findToken, linkTo, OPENSEA_URL, parseLink, publicClient, resolveRecipient, type Token, writeSprite } from '@/lib/nft';
 import { quantize } from '@/lib/quantize';
 import { drawingIn } from '@/lib/share';
 import { errorMessage, switchChain } from '@/lib/tx';
@@ -229,13 +231,24 @@ export function App() {
 
 	return (
 		<div className="mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-4 p-4 pb-2 sm:p-8 sm:pb-3">
-			<header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-				<h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight sm:text-4xl">
-					<img src="./favicon.svg" alt="" className="size-9 sm:size-10" />
-					<span>
-						<span className="text-ens-blue">ENS</span>prite
-					</span>
-				</h1>
+			<header className="flex flex-wrap items-end justify-between gap-x-2 gap-y-3 md:gap-x-4">
+				<div className="flex items-center gap-x-2 md:gap-x-3">
+					<h1 className="flex items-center gap-2.5 text-3xl font-bold tracking-tight sm:text-4xl">
+						<img src="./favicon.svg" alt="" className="size-9 sm:size-10" />
+						<span>
+							<span className="text-ens-blue">ENS</span>prite
+						</span>
+					</h1>
+					{/* just the icon where that keeps the header on one line (on a phone it's two anyway) */}
+					<Button asChild variant="outline" size="sm" title="View on OpenSea" className="hover:border-ens-blue hover:bg-ens-blue/10 dark:hover:border-ens-blue dark:hover:bg-ens-blue/20 min-[30.5rem]:max-[46rem]:w-7 min-[30.5rem]:max-[46rem]:px-0">
+						<a href={OPENSEA_URL} target="_blank" rel="noreferrer">
+							<OpenSeaIcon className="text-ens-blue" />
+							<span className="min-[30.5rem]:max-[46rem]:hidden">
+								<span className="max-[22.5rem]:hidden">View on </span>OpenSea
+							</span>
+						</a>
+					</Button>
+				</div>
 				<div className="ml-auto flex flex-wrap items-center gap-2">
 					<Choice<CostUnit>
 						look="small"
@@ -252,7 +265,7 @@ export function App() {
 							save({ chainId: Number(v) });
 							setLink(undefined);
 						}} disabled={busy}>
-						<SelectTrigger size="sm" className="min-w-36 bg-background" aria-label="Network">
+						<SelectTrigger size="sm" className="bg-background sm:min-w-36" aria-label="Network">
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
@@ -362,13 +375,16 @@ export function App() {
 						raffy.eth
 					</a>
 				</span>
+				<a href="https://github.com/adraffy/ensprite" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 underline-offset-4 hover:underline dark:text-white">
+					<GitHubIcon className="size-4" /> GitHub
+				</a>
 				{contract && (
 					<a href={`${explorer}/address/${contract}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 underline-offset-4 hover:underline dark:text-white">
 						<FileCodeIcon className="size-4" /> Contract
 					</a>
 				)}
-				<a href="https://github.com/adraffy/ensprite" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 underline-offset-4 hover:underline dark:text-white">
-					<GitHubIcon className="size-4" /> GitHub
+				<a href={OPENSEA_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 underline-offset-4 hover:underline dark:text-white">
+					<OpenSeaIcon className="size-4" /> OpenSea
 				</a>
 			</footer>
 		</div>

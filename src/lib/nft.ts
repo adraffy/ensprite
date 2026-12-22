@@ -44,6 +44,9 @@ export const contractOn = (chainId: number) => DEPLOYMENTS[chainId];
 
 export const explorerURL = (chainId: number) => CHAINS.find((c) => c.id === chainId)?.blockExplorers?.default.url ?? 'https://etherscan.io';
 
+/** the collection on OpenSea, which only has mainnet */
+export const OPENSEA_URL = 'https://opensea.io/collection/ensprite';
+
 /** a sprite's page on the explorer (Etherscan's, which the others don't share) */
 export const nftURL = (chainId: number, address: Address, id: bigint) => `${explorerURL(chainId)}/nft/${address}/${id}`;
 
